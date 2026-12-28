@@ -15,30 +15,30 @@
     </header>
     <section class="stage-wrap">
       <canvas id="stage" aria-label="Pratinjau animasi partikel"></canvas>
-      <div class="stage-overlay" id="emptyState"><span>✧</span><strong>Wajahmu, menjadi semesta.</strong><small>Unggah foto untuk mulai membentuk partikel.</small></div>
+      <div class="stage-overlay" id="emptyState"><span>✿</span><strong>Bunga menjadi wajah.</strong><small>Unggah foto close-up wajah, lalu tekan Mulai Transformasi.</small></div>
       <div class="stage-foot"><span id="photoCount">0 FOTO</span><span id="status">MENUNGGU FOTO</span></div>
     </section>
     <section class="panel">
-      <div class="section-heading"><div><span class="eyebrow">01 / INPUT</span><h2>Galeri foto</h2></div><label class="upload-btn" for="photos">＋ Tambah foto</label><input id="photos" type="file" accept="image/*" multiple hidden></div>
+      <div class="section-heading"><div><span class="eyebrow">01 / INPUT</span><h2>Foto wajah</h2></div><label class="upload-btn" for="photos">＋ Tambah foto</label><input id="photos" type="file" accept="image/*" multiple hidden></div>
       <div id="uploadProgress" class="upload-progress" aria-live="polite">
         <div class="progress-top"><span id="uploadStatus">Menunggu foto dipilih…</span><strong id="uploadPercent">0%</strong></div>
         <div class="progress-track"><div id="uploadBar" class="progress-bar"></div></div>
         <small id="uploadDetail">Foto diproses langsung di perangkat.</small>
       </div>
-      <div id="thumbs" class="thumbs"><p class="hint">Pilih 2–8 foto untuk transisi yang lebih menarik. Foto diproses langsung di browser.</p></div>
+      <div id="thumbs" class="thumbs"><p class="hint">Pilih 1–8 foto close-up wajah. Gunakan foto dengan wajah menghadap kamera agar hasil akhir lebih jelas.</p></div>
       <p id="uploadError" class="upload-error" role="alert" hidden></p>
-      <div class="section-heading controls-title"><div><span class="eyebrow">02 / PARTICLE ENGINE</span><h2>Pengaturan</h2></div></div>
+      <div class="section-heading controls-title"><div><span class="eyebrow">02 / FLOWER TO PORTRAIT</span><h2>Pengaturan</h2></div></div>
       <div class="control-grid">
         <label>Jumlah partikel <output id="densityOut">2500</output><input id="density" type="range" min="1500" max="8000" step="500" value="2500"></label>
         <label>Ukuran partikel <output id="sizeOut">1.6</output><input id="size" type="range" min="0.6" max="4" step="0.1" value="1.6"></label>
         <label>Kecepatan morph <output id="speedOut">1.0×</output><input id="speed" type="range" min="0.3" max="2.5" step="0.1" value="1"></label>
         <label>Glow <output id="glowOut">70%</output><input id="glow" type="range" min="0" max="100" step="5" value="70"></label>
       </div>
-      <div class="actions"><button id="play" class="primary" disabled>▶ Mulai animasi</button><button id="next" disabled>⇄ Foto berikutnya</button><button id="flower">✿ Bentuk bunga</button><button id="burst">✧ Ledakkan partikel</button><button id="record" disabled>● Rekam WebM</button></div>
-      <p class="footnote">Catatan: ini versi awal berbasis sampling piksel, belum memakai deteksi wajah otomatis. Rekaman tersedia dalam format WebM; konversi MP4 dapat dilakukan dengan FFmpeg.</p>
+      <div class="actions"><button id="play" class="primary" disabled>✿ Mulai Transformasi</button><button id="next" disabled>⇄ Foto berikutnya</button><button id="record" disabled>● Rekam WebM</button></div>
+      <p class="footnote">Unggah foto close-up wajah. Partikel membentuk bunga terlebih dahulu, lalu menyatu menjadi potret wajah. Pemotongan foto dilakukan dari tengah; deteksi wajah otomatis belum tersedia. Animasi hanya berjalan setelah tombol ditekan. Rekaman tersedia dalam format WebM.</p>
     </section>
     <footer>BUILT FOR CREATIVE EXPERIMENTS <span>✦</span></footer>
   </main>
-  <script src="app.js?v=image-decode-guard-2"></script>
+  <script src="app.js?v=flower-to-portrait-1"></script>
 </body>
 </html>
