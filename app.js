@@ -9,6 +9,7 @@ function resize(){const d=Math.min(devicePixelRatio||1,1.25);canvas.width=Math.r
 new ResizeObserver(resize).observe(canvas);resize();
 document.addEventListener('visibilitychange',()=>{if(document.hidden){if(raf)cancelAnimationFrame(raf);raf=0;}else if(engineReady&&renderEnabled)requestRender();});
 function makeTarget(img,count){
+ if(!(img instanceof HTMLImageElement)||!img.complete||!img.naturalWidth)throw new Error('Sumber foto tidak valid untuk diproses.');
  const off=document.createElement('canvas'),o=off.getContext('2d');off.width=240;off.height=360;
  const scale=Math.min(210/img.width,330/img.height),w=img.width*scale,h=img.height*scale;
  o.drawImage(img,(240-w)/2,(360-h)/2,w,h);
@@ -27,7 +28,7 @@ function setPoints(list,label,instant=false){
 }
 function applyTarget(n,instant=false){if(!targets.length)return;current=(n+targets.length)%targets.length;setPoints(targets[current],'POTRET '+(current+1)+' / '+targets.length,instant)}
 function burst(){particles.forEach(p=>{const a=rand(0,TAU),v=rand(.008,.035);p.vx=Math.cos(a)*v;p.vy=Math.sin(a)*v;p.x=rand(.25,.75);p.y=rand(.2,.8)});$('status').textContent='PARTICLE BURST';requestRender();}
-async function rebuild(onProgress=()=>{}){const count=+$('density').value;engineReady=true;targets=[];for(let i=0;i<images.length;i++){await new Promise(resolve=>requestAnimationFrame(resolve));targets.push(makeTarget(images[i].img,count));onProgress(i+1,images.length)}particles=Array.from({length:count},()=>({x:rand(0,1),y:rand(0,1),tx:.5,ty:.5,c:'#fff',vx:0,vy:0,phase:rand(0,TAU)}));if(targets.length)applyTarget(0,true)}
+async function rebuild(onProgress=()=>{}){const count=+$('density').value;engineReady=true;targets=[];for(let i=0;i<images.length;i++){await new Promise(resolve=>requestAnimationFrame(resolve));const item=images[i];const img=item&&item.img?item.img:item;if(!(img instanceof HTMLImageElement)||!img.complete||!img.naturalWidth){throw new Error('Foto '+(i+1)+' belum berhasil didekode oleh browser. Pilih ulang foto dalam format JPG atau PNG.')}if(typeof img.decode==='function'){try{await img.decode()}catch{throw new Error('Browser gagal mendekode foto '+(i+1)+'. Coba simpan ulang sebagai JPG atau PNG.')}}targets.push(makeTarget(img,count));onProgress(i+1,images.length)}particles=Array.from({length:count},()=>({x:rand(0,1),y:rand(0,1),tx:.5,ty:.5,c:'#fff',vx:0,vy:0,phase:rand(0,TAU)}));if(targets.length)applyTarget(0,true)}
 function requestRender(){if(!engineReady||!renderEnabled||document.hidden)return;if(!raf){last=0;raf=requestAnimationFrame(draw)}}
 function draw(ts){
  if(!engineReady||!renderEnabled||document.hidden){raf=0;return}
