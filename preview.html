@@ -10,7 +10,7 @@
 <section class="stage"><canvas id="c"></canvas><div class="overlay" id="idle"><b>Unggah foto wajah</b><span>Pilih foto terlebih dahulu, lalu tekan Mulai Preview</span></div><div class="status"><span id="phase">MENUNGGU FOTO</span><span>9:16 · PREVIEW</span></div></section>
 <section class="upload">
 <div class="uploadrow"><label class="pick" for="photo">＋ Pilih Foto</label><input id="photo" type="file" accept="image/*" hidden><span class="filename" id="filename">Belum ada foto dipilih</span></div>
-<div class="progress"><div class="bar" id="bar"></div></div><div class="hint" id="uploadStatus">Pilih JPG, PNG, atau WebP. Foto diproses di perangkat hanya untuk preview.</div>
+<div class="progress"><div class="bar" id="bar"></div></div><div class="hint" id="uploadStatus">Pilih satu wajah yang jelas. AI Face Landmarker memproses foto di perangkat; area di luar kontur wajah tidak dipakai.</div>
 </section>
 <div class="controls"><button class="go" id="start" disabled>▶ Mulai Preview</button><button id="reset" disabled>↺ Ulangi</button></div>
 <p class="note">Urutan animasi: debu membentuk bunga 3D dengan kamera mengorbit perlahan, bunga pecah menjadi partikel, lalu partikel menyusun potret dari foto yang diunggah. Preview ini tidak merekam video dan belum merupakan render MP4 final.</p>
@@ -20,39 +20,53 @@
 const canvas=document.getElementById('c'),ctx=canvas.getContext('2d',{alpha:false});
 const input=document.getElementById('photo'),startBtn=document.getElementById('start'),resetBtn=document.getElementById('reset');
 const status=document.getElementById('uploadStatus'),bar=document.getElementById('bar'),filename=document.getElementById('filename');
-let raf=0,playing=false,t0=0,pts=[],flower=[],face=[],photoReady=false,photoName='',photoImg=null;
+let raf=0,playing=false,t0=0,pts=[],flower=[],face=[],photoReady=false,photoName='',photoImg=null,faceBox=null,facePolygon=[];
 const W=540,H=960,N=1500,TAU=Math.PI*2,rand=(a,b)=>a+Math.random()*(b-a);
 function fit(){const d=Math.min(window.devicePixelRatio||1,1.25);canvas.width=Math.round(W*d);canvas.height=Math.round(H*d);ctx.setTransform(d,0,0,d,0,0);ctx.fillStyle='#000';ctx.fillRect(0,0,W,H)}
 window.addEventListener('resize',fit);fit();
+async function aiDetectFace(img){
+ status.textContent='Memuat AI deteksi wajah…';bar.style.width='12%';
+ const vision=await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/+esm');
+ const fileset=await vision.FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm');
+ const detector=await vision.FaceLandmarker.createFromOptions(fileset,{baseOptions:{modelAssetPath:'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task',delegate:'CPU'},runningMode:'IMAGE',numFaces:5});
+ status.textContent='AI sedang mendeteksi wajah…';bar.style.width='45%';
+ const result=detector.detect(img);detector.close();
+ if(!result.faceLandmarks||!result.faceLandmarks.length)throw new Error('Wajah tidak ditemukan. Gunakan foto dengan wajah terlihat jelas dan menghadap kamera.');
+ if(result.faceLandmarks.length>1)throw new Error('Terdeteksi lebih dari satu wajah. Gunakan foto dengan satu wajah saja.');
+ const lm=result.faceLandmarks[0],ids=[10,338,297,332,284,251,389,356,454,323,361,288,397,365,379,378,400,377,152,148,176,149,150,136,172,58,132,93,234,127,162,21,54,103,67,109];
+ facePolygon=ids.map(i=>({x:lm[i].x*img.width,y:lm[i].y*img.height}));
+ const xs=facePolygon.map(p=>p.x),ys=facePolygon.map(p=>p.y);
+ const minX=Math.min(...xs),maxX=Math.max(...xs),minY=Math.min(...ys),maxY=Math.max(...ys);
+ const padX=(maxX-minX)*.035,padY=(maxY-minY)*.025;
+ faceBox={x:Math.max(0,minX-padX),y:Math.max(0,minY-padY),w:Math.min(img.width, maxX+padX)-Math.max(0,minX-padX),h:Math.min(img.height,maxY+padY)-Math.max(0,minY-padY)};
+ if(faceBox.w<20||faceBox.h<20)throw new Error('Area wajah terlalu kecil. Pilih foto yang lebih dekat.');
+}
 function build(){
 pts=Array.from({length:N},()=>({x:rand(0,W),y:rand(0,H),vx:0,vy:0}));
 flower=[];face=[];
 for(let i=0;i<N;i++){
- // 8 curved petals built as points in 3D space (local flower coordinates).
+ // Eight curved petals represented in 3D coordinates.
  const petalIndex=i%8, j=Math.floor(i/8), t=j/(Math.ceil(N/8)-1);
- const across=(rand(-1,1))*Math.pow(Math.sin(Math.PI*t),.55);
- const angle=petalIndex*TAU/8;
- const length=205*t, width=62*Math.pow(Math.sin(Math.PI*t),.8);
- const radial=length;
- const lateral=across*width;
- const x=Math.cos(angle)*radial-Math.sin(angle)*lateral;
- const y=Math.sin(angle)*radial+Math.cos(angle)*lateral;
- const z=34*Math.sin(Math.PI*t)-24*across*across+8*Math.cos(angle*2);
- flower.push({x,y,z,petal:petalIndex});
+ const across=rand(-1,1)*Math.pow(Math.sin(Math.PI*t),.55),angle=petalIndex*TAU/8;
+ const length=205*t,width=62*Math.pow(Math.sin(Math.PI*t),.8);
+ const lateral=across*width,radial=length;
+ flower.push({x:Math.cos(angle)*radial-Math.sin(angle)*lateral,y:Math.sin(angle)*radial+Math.cos(angle)*lateral,z:34*Math.sin(Math.PI*t)-24*across*across+8*Math.cos(angle*2)});
 }
-const sample=document.createElement('canvas');sample.width=300;sample.height=500;
+// Sample ONLY pixels inside the AI-detected face oval. The rest of the image is discarded.
+const sample=document.createElement('canvas');sample.width=300;sample.height=360;
 const sctx=sample.getContext('2d',{willReadFrequently:true});
-const scale=Math.max(300/photoImg.width,500/photoImg.height),sw=photoImg.width*scale,sh=photoImg.height*scale;
-sctx.drawImage(photoImg,(300-sw)/2,(500-sh)/2,sw,sh);
-const data=sctx.getImageData(0,0,300,500).data;
-for(let i=0;i<N;i++){
- let x,y;
- // Oval crop keeps the portrait isolated against the black background.
- do{x=rand(0,300);y=rand(0,500)}while(((x-150)/137)**2+((y-250)/237)**2>1);
+sctx.drawImage(photoImg,faceBox.x,faceBox.y,faceBox.w,faceBox.h,0,0,300,360);
+const data=sctx.getImageData(0,0,300,360).data;
+const polygon=facePolygon.map(p=>({x:(p.x-faceBox.x)/faceBox.w*300,y:(p.y-faceBox.y)/faceBox.h*360}));
+function inside(x,y){let hit=false;for(let a=0,b=polygon.length-1;a<polygon.length;b=a++){const p=polygon[a],q=polygon[b];if(((p.y>y)!==(q.y>y))&&(x<(q.x-p.x)*(y-p.y)/(q.y-p.y)+p.x))hit=!hit;}return hit;}
+let accepted=0,tries=0;
+while(accepted<N&&tries<N*35){
+ tries++;const x=rand(2,298),y=rand(2,358);if(!inside(x,y))continue;
  const k=(Math.floor(y)*300+Math.floor(x))*4;
- const px= x/300*270+135, py=y/500*470+220;
- face.push({x:px,y:py,color:'rgb('+data[k]+','+data[k+1]+','+data[k+2]+')'});
+ const px=135+x/300*270,py=230+y/360*500;
+ face.push({x:px,y:py,color:'rgb('+data[k]+','+data[k+1]+','+data[k+2]+')'});accepted++;
 }
+if(face.length<Math.floor(N*.65))throw new Error('Mask wajah terlalu kecil atau tidak terbaca. Coba foto wajah menghadap kamera dengan pencahayaan cukup.');
 }
 function projectFlower(point,elapsed){
  // Slow orbiting camera with a gentle tilt and push-in around the 3D blossom.
@@ -112,12 +126,23 @@ input.addEventListener('change',()=>{
  reader.onerror=()=>{status.textContent='Gagal membaca file. Coba pilih foto lain.'};
  reader.onload=()=>{
   const img=new Image();
-  img.onload=()=>{
-   photoImg=img;photoReady=true;bar.style.width='100%';status.textContent='Foto siap untuk preview.';startBtn.disabled=false;resetBtn.disabled=false;
-   document.getElementById('idle').style.display='grid';
-   document.getElementById('idle').querySelector('b').textContent='Foto berhasil dimuat';
-   document.getElementById('idle').querySelector('span').textContent='Tekan Mulai Preview untuk melihat animasi';
-   document.getElementById('phase').textContent='FOTO SIAP';
+  img.onload=async()=>{
+   photoImg=img;photoReady=false;startBtn.disabled=true;resetBtn.disabled=true;
+   try{
+    await aiDetectFace(img);
+    // Validate mask sampling before enabling playback.
+    build();photoReady=true;bar.style.width='100%';status.textContent='Wajah terdeteksi. Latar di luar kontur wajah diabaikan.';startBtn.disabled=false;resetBtn.disabled=false;
+    document.getElementById('idle').style.display='grid';
+    document.getElementById('idle').querySelector('b').textContent='Wajah berhasil dideteksi';
+    document.getElementById('idle').querySelector('span').textContent='Hanya area wajah yang akan dianimasikan. Tekan Mulai Preview.';
+    document.getElementById('phase').textContent='WAJAH SIAP';
+   }catch(err){
+    photoReady=false;bar.style.width='100%';status.textContent=err.message||'AI gagal memproses foto. Coba lagi.';
+    document.getElementById('idle').style.display='grid';
+    document.getElementById('idle').querySelector('b').textContent='Deteksi wajah gagal';
+    document.getElementById('idle').querySelector('span').textContent='Pilih foto lain: satu wajah, jelas, dan menghadap kamera.';
+    document.getElementById('phase').textContent='GAGAL DETEKSI';
+   }
   };
   img.onerror=()=>{status.textContent='Format foto tidak dapat dibuka. Coba JPG atau PNG.'};
   img.src=reader.result;
