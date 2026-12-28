@@ -2,22 +2,111 @@
 <html lang="id">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#05060b"><title>Particle Portrait — HTML Preview</title>
+<meta name="theme-color" content="#05060b"><title>Particle Portrait — Preview Foto</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#05060b;color:#eef2ff;font-family:system-ui,Arial,sans-serif;min-height:100vh;display:grid;place-items:center}.app{width:min(100%,520px);padding:18px}.head{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}.brand{font-size:12px;letter-spacing:2px;color:#9be9ef}.tag{font-size:10px;color:#8992a8;border:1px solid #273044;padding:6px 9px;border-radius:20px}.stage{position:relative;width:100%;aspect-ratio:9/16;background:#000;border:1px solid #252c40;border-radius:18px;overflow:hidden}.stage canvas{width:100%;height:100%;display:block}.overlay{position:absolute;inset:0;display:grid;place-content:center;text-align:center;gap:9px;pointer-events:none}.overlay b{font-size:18px}.overlay span{font-size:11px;color:#8490a8}.status{position:absolute;left:14px;right:14px;bottom:12px;display:flex;justify-content:space-between;font:10px monospace;color:#9ba7bd;letter-spacing:1px}.controls{display:flex;gap:9px;margin-top:14px}.controls button{flex:1;padding:13px 10px;border:1px solid #405365;border-radius:11px;background:#121a29;color:#dffcff;font-weight:700}.controls .go{background:linear-gradient(100deg,#75dce3,#c0efdc);color:#071116;border:0}.note{font-size:11px;line-height:1.6;color:#8792a8;margin:12px 2px 0}
+*{box-sizing:border-box}body{margin:0;background:#05060b;color:#eef2ff;font-family:system-ui,Arial,sans-serif;min-height:100vh;display:grid;place-items:center}.app{width:min(100%,520px);padding:16px}.head{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}.brand{font-size:12px;letter-spacing:2px;color:#9be9ef}.tag{font-size:10px;color:#8992a8;border:1px solid #273044;padding:6px 9px;border-radius:20px}.stage{position:relative;width:100%;aspect-ratio:9/16;background:#000;border:1px solid #252c40;border-radius:18px;overflow:hidden}.stage canvas{width:100%;height:100%;display:block}.overlay{position:absolute;inset:0;display:grid;place-content:center;text-align:center;gap:9px;padding:24px;pointer-events:none}.overlay b{font-size:18px}.overlay span{font-size:11px;color:#8490a8}.status{position:absolute;left:14px;right:14px;bottom:12px;display:flex;justify-content:space-between;font:10px monospace;color:#9ba7bd;letter-spacing:1px}.upload{margin:13px 0 0;padding:13px;border:1px solid #27364a;border-radius:12px;background:#0c1320}.uploadrow{display:flex;align-items:center;gap:10px}.pick{display:inline-flex;align-items:center;justify-content:center;padding:11px 13px;border-radius:9px;background:#1b2b3d;color:#dffcff;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap}.filename{font-size:11px;color:#aab5c8;overflow-wrap:anywhere}.progress{height:6px;background:#202b3b;border-radius:10px;overflow:hidden;margin-top:10px}.bar{height:100%;width:0;background:linear-gradient(90deg,#70dbe6,#c0efdc);transition:width .12s}.hint{font-size:10px;color:#8290a6;margin-top:7px}.controls{display:flex;gap:9px;margin-top:11px}.controls button{flex:1;padding:13px 10px;border:1px solid #405365;border-radius:11px;background:#121a29;color:#dffcff;font-weight:700}.controls .go{background:linear-gradient(100deg,#75dce3,#c0efdc);color:#071116;border:0}.controls button:disabled{opacity:.4}.note{font-size:11px;line-height:1.6;color:#8792a8;margin:11px 2px 0}
 </style></head><body><main class="app">
-<header class="head"><div class="brand">✦ PARTICLE PORTRAIT</div><div class="tag">HTML MOTION PREVIEW</div></header>
-<section class="stage"><canvas id="c"></canvas><div class="overlay" id="idle"><b>Debu menjadi wajah</b><span>Tekan Mulai Preview untuk melihat urutan animasi</span></div><div class="status"><span id="phase">MENUNGGU</span><span>9:16 · PREVIEW</span></div></section>
-<div class="controls"><button class="go" id="start">▶ Mulai Preview</button><button id="reset">↺ Ulangi</button></div>
-<p class="note">Ini prototipe gerakan berbasis HTML Canvas dengan wajah ilustratif sebagai pengganti foto. Tidak ada animasi otomatis saat halaman dibuka. Setelah gerakan disetujui, preview akan dihubungkan ke foto unggahan dan render penuh diproses di cloud.</p>
+<header class="head"><div class="brand">✦ PARTICLE PORTRAIT</div><div class="tag">PHOTO PREVIEW</div></header>
+<section class="stage"><canvas id="c"></canvas><div class="overlay" id="idle"><b>Unggah foto wajah</b><span>Pilih foto terlebih dahulu, lalu tekan Mulai Preview</span></div><div class="status"><span id="phase">MENUNGGU FOTO</span><span>9:16 · PREVIEW</span></div></section>
+<section class="upload">
+<div class="uploadrow"><label class="pick" for="photo">＋ Pilih Foto</label><input id="photo" type="file" accept="image/*" hidden><span class="filename" id="filename">Belum ada foto dipilih</span></div>
+<div class="progress"><div class="bar" id="bar"></div></div><div class="hint" id="uploadStatus">Pilih JPG, PNG, atau WebP. Foto diproses di perangkat hanya untuk preview.</div>
+</section>
+<div class="controls"><button class="go" id="start" disabled>▶ Mulai Preview</button><button id="reset" disabled>↺ Ulangi</button></div>
+<p class="note">Urutan animasi: debu membentuk bunga, bunga pecah menjadi partikel, lalu partikel menyusun potret dari foto yang diunggah. Preview ini tidak merekam video dan belum merupakan render MP4 final.</p>
 </main>
 <script>
-(()=>{const canvas=document.getElementById('c'),ctx=canvas.getContext('2d');let w=540,h=960,raf=0,playing=false,t0=0,pts=[],flower=[],face=[];const N=1700,TAU=Math.PI*2;function fit(){const d=Math.min(devicePixelRatio||1,1.5);canvas.width=540*d;canvas.height=960*d;ctx.setTransform(d,0,0,d,0,0);ctx.fillStyle='#000';ctx.fillRect(0,0,540,960)}new ResizeObserver(fit).observe(canvas);fit();
-const rand=(a,b)=>a+Math.random()*(b-a);
-function build(){pts=Array.from({length:N},()=>({x:rand(0,540),y:rand(0,960),vx:0,vy:0}));flower=[];face=[];for(let i=0;i<N;i++){let p=i%8,u=Math.sqrt(i/N),a=p*TAU/8+(u-.5)*.5,r=30+u*160;flower.push({x:270+Math.cos(a)*r,y:410+Math.sin(a)*r*.8,z:Math.sin(u*Math.PI)});}
-for(let i=0;i<N;i++){let a=rand(0,TAU),r=Math.sqrt(Math.random());let x=270+Math.cos(a)*112*r,y=450+Math.sin(a)*170*r;let eye=Math.abs(y-425)<13&&(Math.abs(x-230)<20||Math.abs(x-310)<20);let jaw=(y>470&&Math.abs(x-270)>Math.max(0,(y-470)*.65+62));if(eye){x=rand(210,330);y=rand(416,438)}if(jaw)x=270+(x-270)*.78;face.push({x,y});}}
-function draw(now){if(!playing)return;let elapsed=(now-t0)/1000,mode=elapsed<3.2?0:elapsed<6.4?1:2;ctx.fillStyle='rgba(0,0,0,.34)';ctx.fillRect(0,0,540,960);for(let i=0;i<N;i++){let p=pts[i],target=mode===0?flower[i]:face[i],dx=target.x-p.x,dy=target.y-p.y;p.vx=p.vx*.84+dx*.045;p.vy=p.vy*.84+dy*.045;p.x+=p.vx;p.y+=p.vy;let glow=mode===0?1:mode===1?1.1:.65;ctx.globalAlpha=.55+Math.random()*.4;ctx.fillStyle=mode===2?'#d9e8ff':(i%3===0?'#ffc9e8':i%3===1?'#b5f4ff':'#ffe2a6');ctx.shadowBlur=mode===0?12:7;ctx.shadowColor=ctx.fillStyle;ctx.beginPath();ctx.arc(p.x,p.y,rand(.7,1.6)*glow,0,TAU);ctx.fill();}
-ctx.globalAlpha=1;ctx.shadowBlur=0;document.getElementById('phase').textContent=mode===0?'DEBU → BUNGA 3D':mode===1?'BUNGA → PARTIKEL → WAJAH':'POTRET TERBENTUK';if(elapsed>9){playing=false;document.getElementById('idle').style.display='grid';document.getElementById('idle').querySelector('b').textContent='Preview selesai';document.getElementById('idle').querySelector('span').textContent='Tekan Ulangi untuk melihat lagi';document.getElementById('start').disabled=false;return;}raf=requestAnimationFrame(draw)}
-function start(){cancelAnimationFrame(raf);build();ctx.fillStyle='#000';ctx.fillRect(0,0,540,960);playing=true;t0=performance.now();document.getElementById('idle').style.display='none';document.getElementById('start').disabled=true;raf=requestAnimationFrame(draw)}
-document.getElementById('start').onclick=start;document.getElementById('reset').onclick=start;})();
+(()=> {
+const canvas=document.getElementById('c'),ctx=canvas.getContext('2d',{alpha:false});
+const input=document.getElementById('photo'),startBtn=document.getElementById('start'),resetBtn=document.getElementById('reset');
+const status=document.getElementById('uploadStatus'),bar=document.getElementById('bar'),filename=document.getElementById('filename');
+let raf=0,playing=false,t0=0,pts=[],flower=[],face=[],photoReady=false,photoName='',photoImg=null;
+const W=540,H=960,N=1500,TAU=Math.PI*2,rand=(a,b)=>a+Math.random()*(b-a);
+function fit(){const d=Math.min(window.devicePixelRatio||1,1.25);canvas.width=Math.round(W*d);canvas.height=Math.round(H*d);ctx.setTransform(d,0,0,d,0,0);ctx.fillStyle='#000';ctx.fillRect(0,0,W,H)}
+window.addEventListener('resize',fit);fit();
+function build(){
+pts=Array.from({length:N},()=>({x:rand(0,W),y:rand(0,H),vx:0,vy:0}));
+flower=[];face=[];
+for(let i=0;i<N;i++){
+ const u=i/N,a=(i%10)*TAU/10+u*1.5,r=22+Math.sqrt(u)*175;
+ const petal=1+0.24*Math.cos(5*a);
+ flower.push({x:270+Math.cos(a)*r*petal,y:410+Math.sin(a)*r*petal*.83});
+}
+const sample=document.createElement('canvas');sample.width=300;sample.height=500;
+const sctx=sample.getContext('2d',{willReadFrequently:true});
+const scale=Math.max(300/photoImg.width,500/photoImg.height),sw=photoImg.width*scale,sh=photoImg.height*scale;
+sctx.drawImage(photoImg,(300-sw)/2,(500-sh)/2,sw,sh);
+const data=sctx.getImageData(0,0,300,500).data;
+for(let i=0;i<N;i++){
+ let x,y;
+ // Oval crop keeps the portrait isolated against the black background.
+ do{x=rand(0,300);y=rand(0,500)}while(((x-150)/137)**2+((y-250)/237)**2>1);
+ const k=(Math.floor(y)*300+Math.floor(x))*4;
+ const px= x/300*270+135, py=y/500*470+220;
+ face.push({x:px,y:py,color:'rgb('+data[k]+','+data[k+1]+','+data[k+2]+')'});
+}
+}
+function scatterTarget(i,elapsed){
+ const p=flower[i],a=(i*2.399+elapsed*2.4)%TAU,r=100+((i*37)%190);
+ return {x:270+Math.cos(a)*r,y:430+Math.sin(a)*r*1.35};
+}
+function draw(now){
+ if(!playing)return;
+ const elapsed=(now-t0)/1000;
+ const mode=elapsed<3.1?0:elapsed<4.7?1:2;
+ ctx.fillStyle='rgba(0,0,0,.24)';ctx.fillRect(0,0,W,H);
+ for(let i=0;i<N;i++){
+  const p=pts[i];let target;
+  if(mode===0)target=flower[i];
+  else if(mode===1)target=scatterTarget(i,elapsed-3.1);
+  else target=face[i];
+  const dx=target.x-p.x,dy=target.y-p.y;
+  const ease=mode===1?.025:.055;
+  p.vx=p.vx*.82+dx*ease;p.vy=p.vy*.82+dy*ease;p.x+=p.vx;p.y+=p.vy;
+  ctx.globalAlpha=.7+Math.random()*.3;
+  ctx.fillStyle=mode===2?face[i].color:(i%3===0?'#ffc9e8':i%3===1?'#b5f4ff':'#ffe2a6');
+  ctx.shadowBlur=mode===0?10:mode===2?3:7;ctx.shadowColor=ctx.fillStyle;
+  ctx.beginPath();ctx.arc(p.x,p.y,mode===2?1.25:rand(.8,1.7),0,TAU);ctx.fill();
+ }
+ ctx.globalAlpha=1;ctx.shadowBlur=0;
+ document.getElementById('phase').textContent=mode===0?'DEBU → BUNGA':mode===1?'BUNGA → PARTIKEL':'PARTIKEL → WAJAH';
+ if(elapsed>8.5){
+  playing=false;document.getElementById('idle').style.display='grid';
+  document.getElementById('idle').querySelector('b').textContent='Preview selesai';
+  document.getElementById('idle').querySelector('span').textContent='Tekan Ulangi untuk melihat lagi';
+  startBtn.disabled=false;document.getElementById('phase').textContent='POTRET TERBENTUK';return;
+ }
+ raf=requestAnimationFrame(draw);
+}
+function play(){
+ if(!photoReady)return;
+ cancelAnimationFrame(raf);build();ctx.fillStyle='#000';ctx.fillRect(0,0,W,H);
+ playing=true;t0=performance.now();document.getElementById('idle').style.display='none';
+ startBtn.disabled=true;resetBtn.disabled=false;raf=requestAnimationFrame(draw);
+}
+input.addEventListener('change',()=>{
+ const file=input.files&&input.files[0];if(!file)return;
+ if(!file.type.startsWith('image/')){status.textContent='File bukan gambar. Pilih JPG, PNG, atau WebP.';return}
+ if(file.size>20*1024*1024){status.textContent='Ukuran foto terlalu besar (maksimal 20 MB).';input.value='';return}
+ cancelAnimationFrame(raf);playing=false;photoReady=false;startBtn.disabled=true;resetBtn.disabled=true;
+ filename.textContent=file.name;bar.style.width='0%';status.textContent='Membaca foto…';
+ const reader=new FileReader();
+ reader.onprogress=e=>{if(e.lengthComputable){const pct=Math.round(e.loaded/e.total*100);bar.style.width=pct+'%';status.textContent='Memuat foto '+pct+'%'}};
+ reader.onerror=()=>{status.textContent='Gagal membaca file. Coba pilih foto lain.'};
+ reader.onload=()=>{
+  const img=new Image();
+  img.onload=()=>{
+   photoImg=img;photoReady=true;bar.style.width='100%';status.textContent='Foto siap untuk preview.';startBtn.disabled=false;resetBtn.disabled=false;
+   document.getElementById('idle').style.display='grid';
+   document.getElementById('idle').querySelector('b').textContent='Foto berhasil dimuat';
+   document.getElementById('idle').querySelector('span').textContent='Tekan Mulai Preview untuk melihat animasi';
+   document.getElementById('phase').textContent='FOTO SIAP';
+  };
+  img.onerror=()=>{status.textContent='Format foto tidak dapat dibuka. Coba JPG atau PNG.'};
+  img.src=reader.result;
+ };
+ reader.readAsDataURL(file);
+});
+startBtn.addEventListener('click',play);resetBtn.addEventListener('click',play);
+})();
 </script></body></html>
