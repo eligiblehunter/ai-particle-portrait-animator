@@ -13,7 +13,7 @@
 <div class="progress"><div class="bar" id="bar"></div></div><div class="hint" id="uploadStatus">Pilih JPG, PNG, atau WebP. Foto diproses di perangkat hanya untuk preview.</div>
 </section>
 <div class="controls"><button class="go" id="start" disabled>▶ Mulai Preview</button><button id="reset" disabled>↺ Ulangi</button></div>
-<p class="note">Urutan animasi: debu membentuk bunga, bunga pecah menjadi partikel, lalu partikel menyusun potret dari foto yang diunggah. Preview ini tidak merekam video dan belum merupakan render MP4 final.</p>
+<p class="note">Urutan animasi: debu membentuk bunga 3D dengan kamera mengorbit perlahan, bunga pecah menjadi partikel, lalu partikel menyusun potret dari foto yang diunggah. Preview ini tidak merekam video dan belum merupakan render MP4 final.</p>
 </main>
 <script>
 (()=> {
@@ -28,9 +28,17 @@ function build(){
 pts=Array.from({length:N},()=>({x:rand(0,W),y:rand(0,H),vx:0,vy:0}));
 flower=[];face=[];
 for(let i=0;i<N;i++){
- const u=i/N,a=(i%10)*TAU/10+u*1.5,r=22+Math.sqrt(u)*175;
- const petal=1+0.24*Math.cos(5*a);
- flower.push({x:270+Math.cos(a)*r*petal,y:410+Math.sin(a)*r*petal*.83});
+ // 8 curved petals built as points in 3D space (local flower coordinates).
+ const petalIndex=i%8, j=Math.floor(i/8), t=j/(Math.ceil(N/8)-1);
+ const across=(rand(-1,1))*Math.pow(Math.sin(Math.PI*t),.55);
+ const angle=petalIndex*TAU/8;
+ const length=205*t, width=62*Math.pow(Math.sin(Math.PI*t),.8);
+ const radial=length;
+ const lateral=across*width;
+ const x=Math.cos(angle)*radial-Math.sin(angle)*lateral;
+ const y=Math.sin(angle)*radial+Math.cos(angle)*lateral;
+ const z=34*Math.sin(Math.PI*t)-24*across*across+8*Math.cos(angle*2);
+ flower.push({x,y,z,petal:petalIndex});
 }
 const sample=document.createElement('canvas');sample.width=300;sample.height=500;
 const sctx=sample.getContext('2d',{willReadFrequently:true});
@@ -46,6 +54,15 @@ for(let i=0;i<N;i++){
  face.push({x:px,y:py,color:'rgb('+data[k]+','+data[k+1]+','+data[k+2]+')'});
 }
 }
+function projectFlower(point,elapsed){
+ // Slow orbiting camera with a gentle tilt and push-in around the 3D blossom.
+ const orbit=-0.72+elapsed*0.58, tilt=0.22+Math.sin(elapsed*0.75)*0.10;
+ const cy=Math.cos(orbit),sy=Math.sin(orbit),cx=Math.cos(tilt),sx=Math.sin(tilt);
+ const x1=point.x*cy+point.z*sy, z1=-point.x*sy+point.z*cy;
+ const y1=point.y*cx-z1*sx, z2=point.y*sx+z1*cx;
+ const camera=690+Math.sin(elapsed*.8)*28, perspective=camera/(camera-z2);
+ return {x:270+x1*perspective*.88,y:420+y1*perspective*.88,z:z2};
+}
 function scatterTarget(i,elapsed){
  const p=flower[i],a=(i*2.399+elapsed*2.4)%TAU,r=100+((i*37)%190);
  return {x:270+Math.cos(a)*r,y:430+Math.sin(a)*r*1.35};
@@ -57,7 +74,7 @@ function draw(now){
  ctx.fillStyle='rgba(0,0,0,.24)';ctx.fillRect(0,0,W,H);
  for(let i=0;i<N;i++){
   const p=pts[i];let target;
-  if(mode===0)target=flower[i];
+  if(mode===0)target=projectFlower(flower[i],elapsed);
   else if(mode===1)target=scatterTarget(i,elapsed-3.1);
   else target=face[i];
   const dx=target.x-p.x,dy=target.y-p.y;
@@ -69,7 +86,7 @@ function draw(now){
   ctx.beginPath();ctx.arc(p.x,p.y,mode===2?1.25:rand(.8,1.7),0,TAU);ctx.fill();
  }
  ctx.globalAlpha=1;ctx.shadowBlur=0;
- document.getElementById('phase').textContent=mode===0?'DEBU → BUNGA':mode===1?'BUNGA → PARTIKEL':'PARTIKEL → WAJAH';
+ document.getElementById('phase').textContent=mode===0?'3D FLOWER · MOVING CAMERA':mode===1?'BUNGA → PARTIKEL':'PARTIKEL → WAJAH';
  if(elapsed>8.5){
   playing=false;document.getElementById('idle').style.display='grid';
   document.getElementById('idle').querySelector('b').textContent='Preview selesai';
