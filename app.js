@@ -1,7 +1,7 @@
 (()=>{'use strict';
 const $=id=>document.getElementById(id),canvas=$('stage'),ctx=canvas.getContext('2d',{alpha:false}),input=$('photos'),thumbs=$('thumbs'),empty=$('emptyState');
 const W=540,H=960,T=2*Math.PI,colors=['#ffd3ed','#ffe2a8','#b9f3ff','#d9c5ff'];
-let images=[],targets=[],flower=[],particles=[],current=0,raf=0,last=0,recording=null,webm=null,vision=null,ffmpeg=null,active=false,phase='idle',started=0;
+let images=[],targets=[],flower=[],particles=[],current=0,raf=0,last=0,recording=null,webm=null,mp4Blob=null,vision=null,ffmpeg=null,active=false,phase='idle',started=0,renderBusy=false;
 const rand=(a,b)=>a+Math.random()*(b-a);
 const progress=(n,s,d)=>{$('uploadProgress').hidden=false;$('uploadBar').style.width=Math.max(0,Math.min(100,n))+'%';$('uploadPercent').textContent=Math.round(n)+'%';$('uploadStatus').textContent=s;$('uploadDetail').textContent=d||'';};
 function resize(){let d=Math.min(devicePixelRatio||1,1.25);canvas.width=Math.round(canvas.clientWidth*d);canvas.height=Math.round(canvas.clientHeight*d);ctx.fillStyle='#000';ctx.fillRect(0,0,canvas.width,canvas.height);}
@@ -39,7 +39,28 @@ function sampleFace(cutout,count){
 }
 function makeFlower(n){return Array.from({length:n},(_,i)=>{let pet=i%7,ring=Math.floor(i/7),u=Math.sqrt((ring+rand(0,1))/Math.ceil(n/7)),a=pet*T/7+rand(-.22,.22)+(u-.5)*.55,r=.035+u*.30;return{x:Math.cos(a)*r,y:Math.sin(a)*r*.76,z:.12*Math.cos(u*Math.PI)+.055*Math.sin(a*2)+rand(-.025,.025),c:colors[i%4]};});}
 function project(q,t){let r=t*.00023,cy=Math.cos(r),sy=Math.sin(r),cz=Math.cos(r*.45),sz=Math.sin(r*.45),x=q.x*cy-q.z*sy,z=q.x*sy+q.z*cy,xx=x*cz-q.y*sz,yy=x*sz+q.y*cz,p=1/(1.25-z*.48);return{x:.5+xx*p*.93,y:.43+yy*p*.82};}
-function start(index=current){if(!targets.length)return;current=(index+targets.length)%targets.length;let n=targets[current].length;flower=makeFlower(n);particles=Array.from({length:n},(_,i)=>({x:rand(.08,.92),y:rand(.08,.92),vx:rand(-.002,.002),vy:rand(-.002,.002),c:colors[i%4]}));phase='flower';started=performance.now();active=true;$('status').textContent='DEBU MENYUSUN BUNGA 3D';request();}
+async function start(index=current){
+ if(!targets.length||renderBusy)return;
+ if(!canvas.captureStream||!window.MediaRecorder){$('uploadError').textContent='Browser ini belum mendukung render video otomatis. Gunakan Chrome terbaru.';$('uploadError').hidden=false;return;}
+ renderBusy=true;mp4Blob=null;$('play').disabled=true;$('mp4').disabled=true;$('mp4').textContent='Menunggu hasil render…';
+ try{
+  const stream=canvas.captureStream(60),chunks=[];
+  const mime=MediaRecorder.isTypeSupported('video/webm;codecs=vp9')?'video/webm;codecs=vp9':'video/webm';
+  recording=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:16000000});
+  recording.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data);};
+  recording.onstop=async()=>{
+   stream.getTracks().forEach(t=>t.stop());webm=new Blob(chunks,{type:mime});
+   $('status').textContent='ANIMASI SELESAI · MENYIAPKAN MP4';
+   try{await convertToMp4();}
+   catch(err){renderBusy=false;$('play').disabled=false;$('uploadError').textContent='MP4 gagal dibuat: '+(err.message||'memori tidak cukup')+'. Kurangi jumlah partikel atau durasi.';$('uploadError').hidden=false;$('status').textContent='KONVERSI GAGAL';}
+  };
+  recording.start(250);
+  current=(index+targets.length)%targets.length;let n=targets[current].length;
+  flower=makeFlower(n);particles=Array.from({length:n},(_,i)=>({x:rand(.08,.92),y:rand(.08,.92),vx:rand(-.002,.002),vy:rand(-.002,.002),c:colors[i%4]}));
+  phase='flower';started=performance.now();active=true;$('status').textContent='DEBU MENYUSUN BUNGA 3D';
+  progress(0,'Merender animasi…','Debu → bunga 3D → wajah. Jangan tutup halaman.');request();
+ }catch(err){renderBusy=false;$('play').disabled=false;$('uploadError').textContent='Tidak dapat memulai render: '+(err.message||'kesalahan browser');$('uploadError').hidden=false;}
+}
 function draw(ts){
  if(!active||document.hidden){raf=0;return;}let dt=Math.min((ts-last)/16.67||1,2);last=ts;
  if(phase==='flower'&&ts-started>3300){phase='face';particles.forEach((p,i)=>{let q=targets[current][i];p.tx=.18+q.x*.64;p.ty=.245+q.y*.51;p.tc=q.c;});$('status').textContent='BUNGA BERTRANSFORMASI MENJADI WAJAH';}
@@ -47,9 +68,9 @@ function draw(ts){
  let speed=+$('speed').value,size=+$('size').value,glow=+$('glow').value/100,moving=false;ctx.globalCompositeOperation='lighter';
  particles.forEach((p,i)=>{let q=phase==='flower'?project(flower[i],ts):{x:p.tx,y:p.ty};let dx=q.x-p.x,dy=q.y-p.y;p.vx=(p.vx||0)*.87+dx*.047*speed*dt;p.vy=(p.vy||0)*.87+dy*.047*speed*dt;p.x+=p.vx;p.y+=p.vy;if(Math.abs(dx)+Math.abs(dy)>.001||Math.abs(p.vx)+Math.abs(p.vy)>.00065)moving=true;if(phase==='face'&&Math.abs(dx)+Math.abs(dy)<.25)p.c=p.tc||p.c;ctx.globalAlpha=.68+glow*.32;ctx.fillStyle=p.c;ctx.shadowBlur=(phase==='flower'?12:7)*glow;ctx.shadowColor=p.c;ctx.beginPath();ctx.arc(p.x*W,p.y*H,size*(phase==='flower'?1+Math.max(0,flower[i].z)*2:1),0,T);ctx.fill();});
  ctx.restore();ctx.globalAlpha=1;ctx.shadowBlur=0;ctx.globalCompositeOperation='source-over';
- if(phase==='face'&&!moving){active=false;raf=0;$('status').textContent='WAJAH SELESAI · '+(current+1)+' / '+targets.length;return;}raf=requestAnimationFrame(draw);
+ if(phase==='face'&&!moving){active=false;raf=0;$('status').textContent='WAJAH SELESAI · MENYIAPKAN MP4';progress(72,'Animasi selesai','Sedang menyimpan video…');if(recording&&recording.state==='recording')recording.stop();return;}if(phase==='flower')progress(Math.min(32,((ts-started)/3300)*32),'Merender bunga 3D…','Tahap 1 dari 2');else progress(Math.min(70,32+Math.min(1,(ts-started-3300)/5000)*38),'Membentuk wajah…','Tahap 2 dari 2');raf=requestAnimationFrame(draw);
 }
-function renderThumbs(){thumbs.innerHTML='';images.forEach((im,i)=>{let el=document.createElement('img');el.className='thumb';el.src=im.src;el.alt='Foto '+(i+1);thumbs.append(el);});$('photoCount').textContent=images.length+' FOTO';empty.hidden=images.length>0;['play','next','record'].forEach(id=>$(id).disabled=!images.length);}
+function renderThumbs(){thumbs.innerHTML='';images.forEach((im,i)=>{let el=document.createElement('img');el.className='thumb';el.src=im.src;el.alt='Foto '+(i+1);thumbs.append(el);});$('photoCount').textContent=images.length+' FOTO';empty.hidden=images.length>0;$('play').disabled=!targets.length||renderBusy;$('mp4').disabled=!mp4Blob;}
 function decode(blob,name){return new Promise((resolve,reject)=>{let url=URL.createObjectURL(blob),im=new Image();im.onload=()=>resolve({src:url,img:im});im.onerror=()=>reject(Error('Foto gagal dibuka: '+name));im.src=url;});}
 input.addEventListener('change',async e=>{
  let files=[...e.target.files].filter(f=>f.type.startsWith('image/')).slice(0,8);$('uploadError').hidden=true;if(!files.length)return;
@@ -64,9 +85,8 @@ input.addEventListener('change',async e=>{
  }catch(err){targets=[];$('uploadError').textContent=(err.message||'Gagal memproses foto.')+' Gunakan foto wajah yang jelas.';$('uploadError').hidden=false;progress(0,'Pemrosesan gagal','Periksa koneksi internet dan foto.');}
  finally{input.disabled=false;input.value='';}
 });
-$('play').onclick=()=>start(current);$('next').onclick=()=>start(current+1);
+$('play').onclick=()=>start(current);
 ['density','size','speed','glow'].forEach(id=>$(id).addEventListener('input',()=>{$(id+'Out').textContent=id==='speed'?$(id).value+'×':id==='glow'?$(id).value+'%':$(id).value;if(id==='density'&&images.length){$('uploadError').textContent='Kepadatan berubah. Unggah ulang foto untuk menerapkan pengaturan.';$('uploadError').hidden=false;}}));
-$('record').onclick=()=>{if(!canvas.captureStream||!window.MediaRecorder){alert('Gunakan Chrome terbaru untuk merekam.');return;}if(recording&&recording.state==='recording'){recording.stop();$('record').textContent='● Rekam';return;}webm=null;let stream=canvas.captureStream(60),chunks=[],mime=MediaRecorder.isTypeSupported('video/webm;codecs=vp9')?'video/webm;codecs=vp9':'video/webm';recording=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:12000000});recording.ondataavailable=e=>{if(e.data.size)chunks.push(e.data);};recording.onstop=()=>{webm=new Blob(chunks,{type:'video/webm'});$('mp4').disabled=false;$('status').textContent='REKAMAN SIAP DIKONVERSI';$('record').textContent='● Rekam';};recording.start();$('record').textContent='■ Hentikan rekaman';$('mp4').disabled=true;};
-async function exportMp4(){if(!webm)return;let btn=$('mp4');btn.disabled=true;btn.textContent='Mengonversi…';try{if(!ffmpeg){progress(2,'Memuat encoder MP4…','Unduhan FFmpeg WebAssembly pertama bisa besar.');let pkg=await import('https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.10/dist/esm/index.js'),util=await import('https://cdn.jsdelivr.net/npm/@ffmpeg/util@0.12.1/dist/esm/index.js');ffmpeg=new pkg.FFmpeg();ffmpeg.on('progress',({progress:p})=>progress(10+Math.max(0,Math.min(1,p))*80,'Mengonversi MP4…',Math.round(p*100)+'%'));let base='https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.6/dist/umd';await ffmpeg.load({coreURL:await util.toBlobURL(base+'/ffmpeg-core.js','text/javascript'),wasmURL:await util.toBlobURL(base+'/ffmpeg-core.wasm','application/wasm')});}await ffmpeg.writeFile('input.webm',new Uint8Array(await webm.arrayBuffer()));await ffmpeg.exec(['-i','input.webm','-vf','scale=1080:1920:force_original_aspect_ratio=decrease,pad=1080:1920:(ow-iw)/2:(oh-ih)/2:black,fps=60','-r','60','-c:v','libx264','-preset','ultrafast','-crf','20','-pix_fmt','yuv420p','-movflags','+faststart','output.mp4']);let data=await ffmpeg.readFile('output.mp4'),blob=new Blob([data.buffer],{type:'video/mp4'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='dust-flower-face-1080x1920-60fps.mp4';a.click();setTimeout(()=>URL.revokeObjectURL(url),15000);progress(100,'MP4 selesai','1080×1920 · 60 FPS · H.264');}catch(err){$('uploadError').textContent='Konversi MP4 gagal: '+(err.message||'memori/browser tidak mendukung')+'. Coba video lebih pendek.';$('uploadError').hidden=false;progress(0,'Konversi gagal','WebM hasil rekaman masih tersimpan sementara.');}finally{btn.disabled=!webm;btn.textContent='⬇ Unduh MP4 9:16 · 60 FPS';}}
-$('mp4').onclick=exportMp4;
+async function convertToMp4(){if(!webm)throw Error('Data video kosong.');let btn=$('mp4');btn.disabled=true;btn.textContent='Mengonversi MP4…';try{if(!ffmpeg){progress(2,'Memuat encoder MP4…','Unduhan FFmpeg WebAssembly pertama bisa besar.');let pkg=await import('https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.10/dist/esm/index.js'),util=await import('https://cdn.jsdelivr.net/npm/@ffmpeg/util@0.12.1/dist/esm/index.js');ffmpeg=new pkg.FFmpeg();ffmpeg.on('progress',({progress:p})=>progress(10+Math.max(0,Math.min(1,p))*80,'Mengonversi MP4…',Math.round(p*100)+'%'));let base='https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.6/dist/umd';await ffmpeg.load({coreURL:await util.toBlobURL(base+'/ffmpeg-core.js','text/javascript'),wasmURL:await util.toBlobURL(base+'/ffmpeg-core.wasm','application/wasm')});}await ffmpeg.writeFile('input.webm',new Uint8Array(await webm.arrayBuffer()));await ffmpeg.exec(['-i','input.webm','-vf','scale=1080:1920:force_original_aspect_ratio=decrease,pad=1080:1920:(ow-iw)/2:(oh-ih)/2:black,fps=60','-r','60','-c:v','libx264','-preset','ultrafast','-crf','20','-pix_fmt','yuv420p','-movflags','+faststart','output.mp4']);let data=await ffmpeg.readFile('output.mp4');mp4Blob=new Blob([data.buffer],{type:'video/mp4'});btn.disabled=false;btn.textContent='⬇ Unduh MP4 9:16 · 60 FPS';renderBusy=false;$('play').disabled=false;$('status').textContent='VIDEO SIAP DIUNDUH';progress(100,'Render MP4 selesai','1080×1920 · 60 FPS · H.264. Tekan Unduh MP4.');}catch(err){throw err;}}
+$('mp4').onclick=()=>{if(!mp4Blob)return;const url=URL.createObjectURL(mp4Blob),a=document.createElement('a');a.href=url;a.download='dust-flower-face-1080x1920-60fps.mp4';a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);};
 })();
