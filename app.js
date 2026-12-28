@@ -2,12 +2,12 @@
 const canvas=document.querySelector('#stage'),ctx=canvas.getContext('2d',{alpha:false});
 const input=document.querySelector('#photos'),thumbs=document.querySelector('#thumbs'),empty=document.querySelector('#emptyState');
 const $=id=>document.getElementById(id);
-let images=[],targets=[],particles=[],current=0,playing=false,raf=0,last=0,recorder=null,sequenceTimer=null,sequenceMode=false,engineReady=false;
+let images=[],targets=[],particles=[],current=0,playing=false,raf=0,last=0,recorder=null,sequenceTimer=null,sequenceMode=false,engineReady=false,renderEnabled=false;
 const W=540,H=840,TAU=Math.PI*2;
 const rand=(a,b)=>a+Math.random()*(b-a);
 function resize(){const d=Math.min(devicePixelRatio||1,1.25);canvas.width=Math.round(canvas.clientWidth*d);canvas.height=Math.round(canvas.clientHeight*d);requestRender()}
 new ResizeObserver(resize).observe(canvas);resize();
-document.addEventListener('visibilitychange',()=>{if(document.hidden){if(raf)cancelAnimationFrame(raf);raf=0;}else if(engineReady)requestRender();});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){if(raf)cancelAnimationFrame(raf);raf=0;}else if(engineReady&&renderEnabled)requestRender();});
 function makeTarget(img,count){
  const off=document.createElement('canvas'),o=off.getContext('2d');off.width=240;off.height=360;
  const scale=Math.min(210/img.width,330/img.height),w=img.width*scale,h=img.height*scale;
@@ -35,9 +35,9 @@ function drawButterflies(ts){
   ctx.beginPath();ctx.ellipse(-flap/2,-3,flap,5,-.4,0,TAU);ctx.ellipse(flap/2,-3,flap,5,.4,0,TAU);ctx.fill();ctx.restore();
  }
 }
-function requestRender(){if(!engineReady||document.hidden)return;if(!raf){last=0;raf=requestAnimationFrame(draw)}}
+function requestRender(){if(!engineReady||!renderEnabled||document.hidden)return;if(!raf){last=0;raf=requestAnimationFrame(draw)}}
 function draw(ts){
- if(!engineReady||document.hidden){raf=0;return}
+ if(!engineReady||!renderEnabled||document.hidden){raf=0;return}
  let moving=false;
  const w=canvas.width,h=canvas.height,scale=Math.min(w/W,h/H),ox=(w-W*scale)/2,oy=(h-H*scale)/2;
  ctx.fillStyle='rgba(5,6,16,.22)';ctx.fillRect(0,0,w,h);ctx.save();ctx.translate(ox,oy);ctx.scale(scale,scale);
@@ -51,7 +51,7 @@ function draw(ts){
  }
  if(playing)drawButterflies(ts);ctx.restore();ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';if(playing||moving){raf=requestAnimationFrame(draw)}else{raf=0}
 }
-function start(){if(!images.length)return;engineReady=true;playing=!playing;$('play').textContent=playing?'Ⅱ Jeda animasi':'▶ Mulai animasi';
+function start(){if(!images.length)return;engineReady=true;renderEnabled=true;playing=!playing;$('play').textContent=playing?'Ⅱ Jeda animasi':'▶ Mulai animasi';
  if(playing){requestRender();sequenceMode=true;clearInterval(sequenceTimer);sequenceTimer=setInterval(()=>{if(!playing)return;applyTarget(current+1)},Math.max(5000,8500/+ $('speed').value))}
  else{clearInterval(sequenceTimer);sequenceTimer=null;sequenceMode=false}}
 function renderThumbs(){thumbs.innerHTML='';images.forEach((im,i)=>{const el=document.createElement('img');el.className='thumb';el.src=im.src;el.alt='Foto '+(i+1);thumbs.append(el)});$('photoCount').textContent=images.length+' FOTO';empty.hidden=images.length>0;['play','next','record'].forEach(id=>$(id).disabled=!images.length);['flower','burst'].forEach(id=>$(id).disabled=false)}
@@ -79,7 +79,7 @@ input.addEventListener('change',async e=>{
    const item=await decodeImage(blob,file.name);fresh.push(item);
   }
   showProgress(100,'Foto berhasil dimuat','Menyiapkan animasi partikel…');
-  const oldImages=images;images=fresh;renderThumbs();rebuild();
+  const oldImages=images;images=fresh;renderEnabled=false;playing=false;clearInterval(sequenceTimer);sequenceTimer=null;$('play').textContent='▶ Mulai animasi';renderThumbs();rebuild();
   oldImages.forEach(x=>{if(x.src)URL.revokeObjectURL(x.src)});
   progressBox.hidden=false;
  }catch(err){
@@ -88,9 +88,9 @@ input.addEventListener('change',async e=>{
   uploadError.hidden=false;showProgress(0,'Pengunggahan gagal','Silakan coba kembali.');
  }finally{input.disabled=false;input.value='';}
 });
-$('play').onclick=start;$('next').onclick=()=>{applyTarget(current+1);requestRender()};
-$('flower').onclick=()=>{const list=particles.map((p,i)=>flowerPoint(i,particles.length));setPoints(list,'FORMASI BUNGA');requestRender();};
-$('burst').onclick=burst;
+$('play').onclick=start;$('next').onclick=()=>{renderEnabled=true;applyTarget(current+1);requestRender()};
+$('flower').onclick=()=>{if(!particles.length)return;renderEnabled=true;const list=particles.map((p,i)=>flowerPoint(i,particles.length));setPoints(list,'FORMASI BUNGA');requestRender();};
+$('burst').onclick=()=>{if(!particles.length)return;renderEnabled=true;burst();};
 ['density','size','speed','glow'].forEach(id=>$(id).addEventListener('input',()=>{$(id+'Out').textContent=id==='speed'?$('speed').value+'×':id==='glow'?$('glow').value+'%':$(''+id).value+(id==='size'?'':'');if(id==='density'&&images.length)rebuild()}));
 $('record').onclick=()=>{if(!canvas.captureStream||!window.MediaRecorder){alert('Browser ini belum mendukung rekaman Canvas. Coba Chrome terbaru.');return}
  if(recorder&&recorder.state==='recording'){recorder.stop();$('record').textContent='● Rekam WebM';return}
