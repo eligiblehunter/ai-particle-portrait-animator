@@ -27,7 +27,7 @@ function setPoints(list,label,instant=false){
 }
 function applyTarget(n,instant=false){if(!targets.length)return;current=(n+targets.length)%targets.length;setPoints(targets[current],'POTRET '+(current+1)+' / '+targets.length,instant)}
 function burst(){particles.forEach(p=>{const a=rand(0,TAU),v=rand(.008,.035);p.vx=Math.cos(a)*v;p.vy=Math.sin(a)*v;p.x=rand(.25,.75);p.y=rand(.2,.8)});$('status').textContent='PARTICLE BURST';requestRender();}
-async function rebuild(onProgress=()=>{}){const count=+$('density').value;engineReady=true;targets=[];for(let i=0;i<images.length;i++){await new Promise(resolve=>requestAnimationFrame(resolve));targets.push(makeTarget(images[i],count));onProgress(i+1,images.length)}particles=Array.from({length:count},()=>({x:rand(0,1),y:rand(0,1),tx:.5,ty:.5,c:'#fff',vx:0,vy:0,phase:rand(0,TAU)}));if(targets.length)applyTarget(0,true)}
+async function rebuild(onProgress=()=>{}){const count=+$('density').value;engineReady=true;targets=[];for(let i=0;i<images.length;i++){await new Promise(resolve=>requestAnimationFrame(resolve));targets.push(makeTarget(images[i].img,count));onProgress(i+1,images.length)}particles=Array.from({length:count},()=>({x:rand(0,1),y:rand(0,1),tx:.5,ty:.5,c:'#fff',vx:0,vy:0,phase:rand(0,TAU)}));if(targets.length)applyTarget(0,true)}
 function requestRender(){if(!engineReady||!renderEnabled||document.hidden)return;if(!raf){last=0;raf=requestAnimationFrame(draw)}}
 function draw(ts){
  if(!engineReady||!renderEnabled||document.hidden){raf=0;return}
