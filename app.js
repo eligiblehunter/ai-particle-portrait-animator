@@ -48,7 +48,7 @@ function draw(ts){
  drawButterflies(ts);ctx.restore();ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';raf=requestAnimationFrame(draw);
 }
 function start(){if(!images.length)return;playing=!playing;$('play').textContent=playing?'Ⅱ Jeda animasi':'▶ Mulai animasi';
- if(playing){last=0;raf=requestAnimationFrame(draw);sequenceMode=true;clearInterval(sequenceTimer);sequenceTimer=setInterval(()=>{if(!playing)return;burst();setTimeout(()=>applyTarget(current+1),450)},Math.max(5000,8500/+ $('speed').value))}
+ if(playing){last=0;raf=requestAnimationFrame(draw);sequenceMode=true;clearInterval(sequenceTimer);sequenceTimer=setInterval(()=>{if(!playing)return;applyTarget(current+1)},Math.max(5000,8500/+ $('speed').value))}
  else{clearInterval(sequenceTimer);sequenceTimer=null;sequenceMode=false}}
 function renderThumbs(){thumbs.innerHTML='';images.forEach((im,i)=>{const el=document.createElement('img');el.className='thumb';el.src=im.src;el.alt='Foto '+(i+1);thumbs.append(el)});$('photoCount').textContent=images.length+' FOTO';empty.hidden=images.length>0;['play','next','record'].forEach(id=>$(id).disabled=!images.length);['flower','burst'].forEach(id=>$(id).disabled=false)}
 const progressBox=$('uploadProgress'),progressBar=$('uploadBar'),progressPercent=$('uploadPercent'),progressStatus=$('uploadStatus'),progressDetail=$('uploadDetail'),uploadError=$('uploadError');
@@ -85,7 +85,7 @@ input.addEventListener('change',async e=>{
   uploadError.hidden=false;showProgress(0,'Pengunggahan gagal','Silakan coba kembali.');
  }finally{input.disabled=false;input.value='';}
 });
-$('play').onclick=start;$('next').onclick=()=>{burst();setTimeout(()=>applyTarget(current+1),350)};
+$('play').onclick=start;$('next').onclick=()=>applyTarget(current+1);
 $('flower').onclick=()=>{const list=particles.map((p,i)=>flowerPoint(i,particles.length));setPoints(list,'FORMASI BUNGA');};
 $('burst').onclick=burst;
 ['density','size','speed','glow'].forEach(id=>$(id).addEventListener('input',()=>{$(id+'Out').textContent=id==='speed'?$('speed').value+'×':id==='glow'?$('glow').value+'%':$(''+id).value+(id==='size'?'':'');if(id==='density'&&images.length)rebuild()}));
