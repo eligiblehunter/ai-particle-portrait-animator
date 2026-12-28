@@ -25,7 +25,7 @@
         <div class="progress-track"><div id="uploadBar" class="progress-bar"></div></div>
         <small id="uploadDetail">Foto diproses langsung di perangkat.</small>
       </div>
-      <div id="thumbs" class="thumbs"><p class="hint">Pilih 1–8 foto close-up wajah. Gunakan foto dengan wajah menghadap kamera agar hasil akhir lebih jelas.</p></div>
+      <div id="thumbs" class="thumbs"><p class="hint">Pilih 1–8 foto dengan wajah jelas dan menghadap kamera. AI akan mendeteksi wajah dan menghapus background foto.</p></div>
       <p id="uploadError" class="upload-error" role="alert" hidden></p>
       <div class="section-heading controls-title"><div><span class="eyebrow">02 / FLOWER TO PORTRAIT</span><h2>Pengaturan</h2></div></div>
       <div class="control-grid">
@@ -34,11 +34,11 @@
         <label>Kecepatan morph <output id="speedOut">1.0×</output><input id="speed" type="range" min="0.3" max="2.5" step="0.1" value="1"></label>
         <label>Glow <output id="glowOut">70%</output><input id="glow" type="range" min="0" max="100" step="5" value="70"></label>
       </div>
-      <div class="actions"><button id="play" class="primary" disabled>✿ Mulai Transformasi</button><button id="next" disabled>⇄ Foto berikutnya</button><button id="record" disabled>● Rekam WebM</button></div>
-      <p class="footnote">Unggah foto close-up wajah. Partikel membentuk bunga terlebih dahulu, lalu menyatu menjadi potret wajah. Pemotongan foto dilakukan dari tengah; deteksi wajah otomatis belum tersedia. Animasi hanya berjalan setelah tombol ditekan. Rekaman tersedia dalam format WebM.</p>
+      <div class="actions"><button id="play" class="primary" disabled>✿ Mulai Transformasi</button><button id="next" disabled>⇄ Foto berikutnya</button><button id="record" disabled>● Rekam video</button><button id="mp4" disabled>⬇ Unduh MP4 9:16 · 60 FPS</button></div>
+      <p class="footnote">Debu bercahaya membentuk bunga 3D, lalu berubah menjadi potret wajah. AI mendeteksi wajah dan menghapus background foto. Rekam animasi, lalu konversi dan unduh MP4 1080×1920 60 FPS. Pemrosesan memerlukan koneksi internet dan memori perangkat.</p>
     </section>
     <footer>BUILT FOR CREATIVE EXPERIMENTS <span>✦</span></footer>
   </main>
-  <script src="app.js?v=flower-to-portrait-1"></script>
+  <script src="app.js?v=dust-3d-flower-face-mp4-60-1"></script>
 </body>
 </html>
