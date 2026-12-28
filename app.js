@@ -1,145 +1,72 @@
-(() => {
-'use strict';
-const canvas=document.querySelector('#stage'),ctx=canvas.getContext('2d',{alpha:false});
-const input=document.querySelector('#photos'),thumbs=document.querySelector('#thumbs'),empty=document.querySelector('#emptyState');
-const $=id=>document.getElementById(id);
-const W=540,H=960,TAU=Math.PI*2;
-let images=[],targets=[],particles=[],current=0,raf=0,last=0,recorder=null;
-let renderEnabled=false,phase='idle',phaseStart=0,transitionStarted=false;
+(()=>{'use strict';
+const $=id=>document.getElementById(id),canvas=$('stage'),ctx=canvas.getContext('2d',{alpha:false}),input=$('photos'),thumbs=$('thumbs'),empty=$('emptyState');
+const W=540,H=960,T=2*Math.PI,colors=['#ffd3ed','#ffe2a8','#b9f3ff','#d9c5ff'];
+let images=[],targets=[],flower=[],particles=[],current=0,raf=0,last=0,recording=null,webm=null,vision=null,ffmpeg=null,active=false,phase='idle',started=0;
 const rand=(a,b)=>a+Math.random()*(b-a);
-const petalColors=['#ffb6dc','#f6d58b','#a8e9ff','#d4b6ff'];
-function resize(){
- const d=Math.min(devicePixelRatio||1,1.25);
- canvas.width=Math.round(canvas.clientWidth*d);canvas.height=Math.round(canvas.clientHeight*d);
- ctx.fillStyle='#000';ctx.fillRect(0,0,canvas.width,canvas.height);
-}
+const progress=(n,s,d)=>{$('uploadProgress').hidden=false;$('uploadBar').style.width=Math.max(0,Math.min(100,n))+'%';$('uploadPercent').textContent=Math.round(n)+'%';$('uploadStatus').textContent=s;$('uploadDetail').textContent=d||'';};
+function resize(){let d=Math.min(devicePixelRatio||1,1.25);canvas.width=Math.round(canvas.clientWidth*d);canvas.height=Math.round(canvas.clientHeight*d);ctx.fillStyle='#000';ctx.fillRect(0,0,canvas.width,canvas.height);}
 new ResizeObserver(resize).observe(canvas);resize();
-document.addEventListener('visibilitychange',()=>{if(document.hidden){if(raf)cancelAnimationFrame(raf);raf=0;}else if(renderEnabled)requestRender();});
-function flowerPoint(i,count){
- const a=i/count*TAU*9,petal=.5+.5*Math.cos(6*a),r=.045+.205*petal;
- return {x:.5+Math.cos(a)*r,y:.43+Math.sin(a)*r*1.12,c:petalColors[i%petalColors.length]};
+document.addEventListener('visibilitychange',()=>{if(document.hidden){cancelAnimationFrame(raf);raf=0;}else if(active)request();});
+function request(){if(active&&!document.hidden&&!raf){last=0;raf=requestAnimationFrame(draw);}}
+async function loadVision(){
+ if(vision)return vision;
+ progress(15,'Memuat AI deteksi wajah…','Mengunduh model wajah dan segmentasi background.');
+ const mp=await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14');
+ const fs=await mp.FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm');
+ const detector=await mp.FaceDetector.createFromOptions(fs,{baseOptions:{modelAssetPath:'https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite'},runningMode:'IMAGE',minDetectionConfidence:.45});
+ const segmenter=await mp.ImageSegmenter.createFromOptions(fs,{baseOptions:{modelAssetPath:'https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_segmenter/float16/1/selfie_segmenter.tflite'},runningMode:'IMAGE',outputConfidenceMasks:true,outputCategoryMask:false});
+ return vision={detector,segmenter};
 }
-function makeTarget(img,count){
- if(!(img instanceof HTMLImageElement)||!img.complete||!img.naturalWidth)throw new Error('Sumber foto tidak valid.');
- const off=document.createElement('canvas'),o=off.getContext('2d',{willReadFrequently:true});
- off.width=240;off.height=360;
- // Center-crop to a portrait close-up; use a face-filling source photo for best results.
- const sourceRatio=img.naturalWidth/img.naturalHeight,targetRatio=240/360;
- let sx=0,sy=0,sw=img.naturalWidth,sh=img.naturalHeight;
- if(sourceRatio>targetRatio){sw=sh*targetRatio;sx=(img.naturalWidth-sw)/2;}
- else{sh=sw/targetRatio;sy=(img.naturalHeight-sh)/2;}
- o.drawImage(img,sx,sy,sw,sh,0,0,240,360);
- const data=o.getImageData(0,0,240,360).data,pts=[];
- const stride=Math.max(1,Math.floor(Math.sqrt(240*360/count)));
- for(let y=0;y<360;y+=stride)for(let x=0;x<240;x+=stride){
-  const k=(y*240+x)*4;if(data[k+3]>80&&data[k]+data[k+1]+data[k+2]>25)
-   pts.push({x:x/240,y:y/360,c:'rgb('+data[k]+','+data[k+1]+','+data[k+2]+')'});
- }
- if(!pts.length)throw new Error('Foto tidak menghasilkan data gambar yang bisa diproses.');
- for(let i=pts.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[pts[i],pts[j]]=[pts[j],pts[i]];}
+function isolateFace(img,detector,segmenter){
+ const face=detector.detect(img)?.detections?.[0];if(!face)throw Error('Wajah tidak terdeteksi. Gunakan foto close-up, jelas, dan menghadap kamera.');
+ const b=face.boundingBox,iw=img.naturalWidth,ih=img.naturalHeight,cx=b.originX+b.width/2,cy=b.originY+b.height/2;
+ let cw=Math.max(b.width*2.05,b.height*1.35),ch=Math.max(cw*1.5,b.height*1.65);cw=ch/1.5;
+ cw=Math.min(cw,iw);ch=Math.min(ch,ih);
+ const sx=Math.max(0,Math.min(iw-cw,cx-cw/2)),sy=Math.max(0,Math.min(ih-ch,cy-ch*.43));
+ const res=segmenter.segment(img),mask=res.confidenceMasks?.[0];if(!mask)throw Error('AI penghapus background tidak menghasilkan mask.');
+ const values=mask.getAsFloat32Array(),mw=mask.width,mh=mask.height,out=document.createElement('canvas');out.width=240;out.height=360;
+ const c=out.getContext('2d',{willReadFrequently:true});c.drawImage(img,sx,sy,cw,ch,0,0,240,360);
+ const im=c.getImageData(0,0,240,360),d=im.data;
+ for(let y=0;y<360;y++)for(let x=0;x<240;x++){let mx=Math.min(mw-1,Math.floor((sx+x/240*cw)/iw*mw)),my=Math.min(mh-1,Math.floor((sy+y/360*ch)/ih*mh)),a=Math.max(0,Math.min(1,(values[my*mw+mx]-.22)/.38));d[(y*240+x)*4+3]=Math.round(d[(y*240+x)*4+3]*a);}
+ c.putImageData(im,0,0);return out;
+}
+function sampleFace(cutout,count){
+ const d=cutout.getContext('2d',{willReadFrequently:true}).getImageData(0,0,240,360).data,pts=[],step=Math.max(1,Math.floor(Math.sqrt(86400/count)));
+ for(let y=0;y<360;y+=step)for(let x=0;x<240;x+=step){let k=(y*240+x)*4;if(d[k+3]>65)pts.push({x:x/240,y:y/360,c:'rgb('+d[k]+','+d[k+1]+','+d[k+2]+')'});}
+ if(!pts.length)throw Error('Wajah tidak berhasil dipisahkan dari background.');
+ for(let i=pts.length-1;i>0;i--){let j=Math.floor(Math.random()*(i+1));[pts[i],pts[j]]=[pts[j],pts[i]];}
  return Array.from({length:count},(_,i)=>pts[i%pts.length]);
 }
-function requestRender(){if(!renderEnabled||document.hidden||raf)return;last=0;raf=requestAnimationFrame(draw);}
-function beginTransition(){
- const target=targets[current];if(!target)return;
- particles.forEach((p,i)=>{const q=target[i];p.tx=.13+q.x*.74;p.ty=.18+q.y*.64;p.targetColor=q.c;});
- $('status').textContent='BUNGA BERTRANSFORMASI MENJADI WAJAH';
- transitionStarted=true;
-}
+function makeFlower(n){return Array.from({length:n},(_,i)=>{let pet=i%7,ring=Math.floor(i/7),u=Math.sqrt((ring+rand(0,1))/Math.ceil(n/7)),a=pet*T/7+rand(-.22,.22)+(u-.5)*.55,r=.035+u*.30;return{x:Math.cos(a)*r,y:Math.sin(a)*r*.76,z:.12*Math.cos(u*Math.PI)+.055*Math.sin(a*2)+rand(-.025,.025),c:colors[i%4]};});}
+function project(q,t){let r=t*.00023,cy=Math.cos(r),sy=Math.sin(r),cz=Math.cos(r*.45),sz=Math.sin(r*.45),x=q.x*cy-q.z*sy,z=q.x*sy+q.z*cy,xx=x*cz-q.y*sz,yy=x*sz+q.y*cz,p=1/(1.25-z*.48);return{x:.5+xx*p*.93,y:.43+yy*p*.82};}
+function start(index=current){if(!targets.length)return;current=(index+targets.length)%targets.length;let n=targets[current].length;flower=makeFlower(n);particles=Array.from({length:n},(_,i)=>({x:rand(.08,.92),y:rand(.08,.92),vx:rand(-.002,.002),vy:rand(-.002,.002),c:colors[i%4]}));phase='flower';started=performance.now();active=true;$('status').textContent='DEBU MENYUSUN BUNGA 3D';request();}
 function draw(ts){
- if(!renderEnabled||document.hidden){raf=0;return;}
- const dt=Math.min((ts-last)/16.67||1,2);last=ts;
- if(phase==='flower'&&!transitionStarted&&ts-phaseStart>=900)beginTransition();
- const w=canvas.width,h=canvas.height,scale=Math.min(w/W,h/H),ox=(w-W*scale)/2,oy=(h-H*scale)/2;
- ctx.fillStyle='#000';ctx.fillRect(0,0,w,h);ctx.save();ctx.translate(ox,oy);ctx.scale(scale,scale);
- const speed=+$('speed').value,sz=+$('size').value,glow=+$('glow').value/100;
- ctx.globalCompositeOperation='lighter';let moving=false;
- for(const p of particles){
-  const dx=p.tx-p.x,dy=p.ty-p.y;
-  p.vx=(p.vx||0)*.88+dx*.052*speed*dt;p.vy=(p.vy||0)*.88+dy*.052*speed*dt;
-  p.x+=p.vx;p.y+=p.vy;
-  if(Math.abs(dx)+Math.abs(dy)>.0012||Math.abs(p.vx)+Math.abs(p.vy)>.0007)moving=true;
-  if(transitionStarted&&p.targetColor&&Math.abs(dx)+Math.abs(dy)<.18)p.c=p.targetColor;
-  ctx.globalAlpha=.65+glow*.35;ctx.fillStyle=p.c;ctx.shadowBlur=glow>0?Math.min(10,glow*10):0;ctx.shadowColor=p.c;
-  ctx.beginPath();ctx.arc(p.x*W,p.y*H,sz,0,TAU);ctx.fill();
- }
+ if(!active||document.hidden){raf=0;return;}let dt=Math.min((ts-last)/16.67||1,2);last=ts;
+ if(phase==='flower'&&ts-started>3300){phase='face';particles.forEach((p,i)=>{let q=targets[current][i];p.tx=.18+q.x*.64;p.ty=.245+q.y*.51;p.tc=q.c;});$('status').textContent='BUNGA BERTRANSFORMASI MENJADI WAJAH';}
+ let w=canvas.width,h=canvas.height,s=Math.min(w/W,h/H),ox=(w-W*s)/2,oy=(h-H*s)/2;ctx.fillStyle='#000';ctx.fillRect(0,0,w,h);ctx.save();ctx.translate(ox,oy);ctx.scale(s,s);
+ let speed=+$('speed').value,size=+$('size').value,glow=+$('glow').value/100,moving=false;ctx.globalCompositeOperation='lighter';
+ particles.forEach((p,i)=>{let q=phase==='flower'?project(flower[i],ts):{x:p.tx,y:p.ty};let dx=q.x-p.x,dy=q.y-p.y;p.vx=(p.vx||0)*.87+dx*.047*speed*dt;p.vy=(p.vy||0)*.87+dy*.047*speed*dt;p.x+=p.vx;p.y+=p.vy;if(Math.abs(dx)+Math.abs(dy)>.001||Math.abs(p.vx)+Math.abs(p.vy)>.00065)moving=true;if(phase==='face'&&Math.abs(dx)+Math.abs(dy)<.25)p.c=p.tc||p.c;ctx.globalAlpha=.68+glow*.32;ctx.fillStyle=p.c;ctx.shadowBlur=(phase==='flower'?12:7)*glow;ctx.shadowColor=p.c;ctx.beginPath();ctx.arc(p.x*W,p.y*H,size*(phase==='flower'?1+Math.max(0,flower[i].z)*2:1),0,T);ctx.fill();});
  ctx.restore();ctx.globalAlpha=1;ctx.shadowBlur=0;ctx.globalCompositeOperation='source-over';
- if(transitionStarted&&!moving){phase='portrait';$('status').textContent='POTRET SELESAI · '+(current+1)+' / '+targets.length;}
- if(phase==='flower'||moving){raf=requestAnimationFrame(draw);}else{raf=0;renderEnabled=false;}
+ if(phase==='face'&&!moving){active=false;raf=0;$('status').textContent='WAJAH SELESAI · '+(current+1)+' / '+targets.length;return;}raf=requestAnimationFrame(draw);
 }
-function startTransform(index=current){
- if(!targets.length)return;
- current=(index+targets.length)%targets.length;
- const count=targets[current].length;
- particles=Array.from({length:count},(_,i)=>{
-  const q=flowerPoint(i,count);
-  return {x:q.x,y:q.y,tx:q.x,ty:q.y,c:q.c,vx:0,vy:0,targetColor:null};
- });
- renderEnabled=true;phase='flower';phaseStart=performance.now();transitionStarted=false;
- $('status').textContent='PARTIKEL MEMBENTUK BUNGA';
- requestRender();
-}
-function renderThumbs(){
- thumbs.innerHTML='';
- images.forEach((im,i)=>{const el=document.createElement('img');el.className='thumb';el.src=im.src;el.alt='Foto wajah '+(i+1);thumbs.append(el);});
- $('photoCount').textContent=images.length+' FOTO';
- empty.hidden=images.length>0;
- ['play','next','record'].forEach(id=>$(id).disabled=!images.length);
-}
-async function rebuild(onProgress=()=>{}){
- const count=+$('density').value;targets=[];
- for(let i=0;i<images.length;i++){
-  await new Promise(resolve=>requestAnimationFrame(resolve));
-  const img=images[i]&&images[i].img;
-  if(!(img instanceof HTMLImageElement)||!img.complete||!img.naturalWidth)throw new Error('Foto '+(i+1)+' belum berhasil dibaca. Pilih ulang JPG atau PNG.');
-  if(typeof img.decode==='function'){try{await img.decode();}catch{throw new Error('Browser gagal mendekode foto '+(i+1)+'.');}}
-  targets.push(makeTarget(img,count));onProgress(i+1,images.length);
- }
-}
-const progressBox=$('uploadProgress'),progressBar=$('uploadBar'),progressPercent=$('uploadPercent'),progressStatus=$('uploadStatus'),progressDetail=$('uploadDetail'),uploadError=$('uploadError');
-function showProgress(percent,status,detail){progressBox.hidden=false;progressBar.style.width=Math.max(0,Math.min(100,percent))+'%';progressPercent.textContent=Math.round(percent)+'%';progressStatus.textContent=status;progressDetail.textContent=detail||'';}
-function readFileWithProgress(file,onProgress){return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onprogress=e=>{if(e.lengthComputable)onProgress(e.loaded,e.total);};reader.onload=()=>resolve(new Blob([reader.result],{type:file.type}));reader.onerror=()=>reject(new Error('Gagal membaca '+file.name));reader.onabort=()=>reject(new Error('Pembacaan foto dibatalkan.'));reader.readAsArrayBuffer(file);});}
-function decodeImage(blob,name){return new Promise((resolve,reject)=>{const url=URL.createObjectURL(blob),im=new Image();im.onload=()=>resolve({src:url,img:im});im.onerror=()=>{URL.revokeObjectURL(url);reject(new Error('Format foto tidak dapat dibuka: '+name));};im.src=url;});}
+function renderThumbs(){thumbs.innerHTML='';images.forEach((im,i)=>{let el=document.createElement('img');el.className='thumb';el.src=im.src;el.alt='Foto '+(i+1);thumbs.append(el);});$('photoCount').textContent=images.length+' FOTO';empty.hidden=images.length>0;['play','next','record'].forEach(id=>$(id).disabled=!images.length);}
+function decode(blob,name){return new Promise((resolve,reject)=>{let url=URL.createObjectURL(blob),im=new Image();im.onload=()=>resolve({src:url,img:im});im.onerror=()=>reject(Error('Foto gagal dibuka: '+name));im.src=url;});}
 input.addEventListener('change',async e=>{
- const chosen=[...e.target.files];uploadError.hidden=true;if(!chosen.length)return;
- const files=chosen.filter(f=>f.type.startsWith('image/')).slice(0,8);
- if(!files.length){uploadError.textContent='Pilih foto JPG, PNG, atau WebP.';uploadError.hidden=false;input.value='';return;}
- const tooLarge=files.find(f=>f.size>20*1024*1024);
- if(tooLarge){uploadError.textContent=tooLarge.name+' lebih dari 20 MB.';uploadError.hidden=false;input.value='';return;}
- if(chosen.length>8){uploadError.textContent='Maksimal 8 foto. Hanya 8 foto pertama diproses.';uploadError.hidden=false;}
- const total=files.reduce((n,f)=>n+f.size,0);let loaded=0;const fresh=[];input.disabled=true;
+ let files=[...e.target.files].filter(f=>f.type.startsWith('image/')).slice(0,8);$('uploadError').hidden=true;if(!files.length)return;
+ let big=files.find(f=>f.size>15*1024*1024);if(big){$('uploadError').textContent=big.name+' lebih dari 15 MB.';$('uploadError').hidden=false;return;}
+ input.disabled=true;
  try{
-  showProgress(0,'Membaca foto…','0 dari '+files.length+' foto');
-  for(let i=0;i<files.length;i++){
-   const file=files[i],blob=await readFileWithProgress(file,part=>showProgress(total?((loaded+part)/total)*65:0,'Membaca foto '+(i+1)+'/'+files.length+'…',file.name+' · '+Math.round(part/file.size*100)+'%'));
-   loaded+=file.size;showProgress(65+(i+1)/files.length*15,'Mendekode foto…',(i+1)+' dari '+files.length);
-   fresh.push(await decodeImage(blob,file.name));
-  }
-  showProgress(80,'Foto terbaca','Menyiapkan titik-titik wajah…');
-  const old=images;images=fresh;renderEnabled=false;phase='idle';if(raf)cancelAnimationFrame(raf);raf=0;
-  renderThumbs();
-  await rebuild((done,total)=>showProgress(80+done/total*19,'Menyiapkan partikel wajah…',done+' dari '+total+' foto'));
-  old.forEach(x=>URL.revokeObjectURL(x.src));
-  $('status').textContent='SIAP · TEKAN MULAI TRANSFORMASI';
-  showProgress(100,'Foto siap diproses','Tekan tombol Mulai Transformasi untuk melihat bunga menjadi wajah.');
- }catch(err){
-  fresh.forEach(x=>URL.revokeObjectURL(x.src));uploadError.textContent=(err&&err.message?err.message:'Terjadi kesalahan.')+' Coba foto close-up lain dengan format JPG atau PNG.';uploadError.hidden=false;
-  showProgress(0,'Pemrosesan gagal','Silakan pilih ulang foto.');
- }finally{input.disabled=false;input.value='';}
+  let fresh=[],total=files.reduce((a,f)=>a+f.size,0),loaded=0;progress(0,'Membaca foto…','');
+  for(let i=0;i<files.length;i++){let f=files[i],blob=await new Promise((resolve,reject)=>{let r=new FileReader();r.onprogress=e=>{if(e.lengthComputable)progress((loaded+e.loaded)/total*10,'Membaca foto '+(i+1)+'/'+files.length,f.name);};r.onload=()=>resolve(new Blob([r.result],{type:f.type}));r.onerror=()=>reject(Error('Gagal membaca '+f.name));r.readAsArrayBuffer(f);});loaded+=f.size;fresh.push(await decode(blob,f.name));}
+  images=fresh;targets=[];active=false;cancelAnimationFrame(raf);raf=0;phase='idle';renderThumbs();let models=await loadVision(),n=+$('density').value;
+  for(let i=0;i<images.length;i++){progress(20+i/files.length*75,'Mendeteksi wajah & menghapus background…','Foto '+(i+1)+' dari '+files.length);let cutout=isolateFace(images[i].img,models.detector,models.segmenter);targets.push(sampleFace(cutout,n));progress(20+(i+1)/files.length*75,'Menyusun titik wajah…',(i+1)+' foto selesai');await new Promise(r=>requestAnimationFrame(r));}
+  $('status').textContent='SIAP · DEBU → BUNGA 3D → WAJAH';progress(100,'Foto siap','Tekan Mulai Transformasi.');
+ }catch(err){targets=[];$('uploadError').textContent=(err.message||'Gagal memproses foto.')+' Gunakan foto wajah yang jelas.';$('uploadError').hidden=false;progress(0,'Pemrosesan gagal','Periksa koneksi internet dan foto.');}
+ finally{input.disabled=false;input.value='';}
 });
-$('play').onclick=()=>startTransform(current);
-$('next').onclick=()=>startTransform(current+1);
-['density','size','speed','glow'].forEach(id=>$(id).addEventListener('input',()=>{
- $(id+'Out').textContent=id==='speed'?$('speed').value+'×':id==='glow'?$('glow').value+'%':$(''+id).value;
- if(id==='density'&&images.length){renderEnabled=false;phase='idle';if(raf)cancelAnimationFrame(raf);raf=0;rebuild().then(()=>{$('status').textContent='SIAP · TEKAN MULAI TRANSFORMASI';}).catch(err=>{uploadError.textContent=err.message;uploadError.hidden=false;});}
-}));
-$('record').onclick=()=>{
- if(!canvas.captureStream||!window.MediaRecorder){alert('Browser belum mendukung rekaman Canvas. Gunakan Chrome terbaru.');return;}
- if(recorder&&recorder.state==='recording'){recorder.stop();$('record').textContent='● Rekam WebM';return;}
- const stream=canvas.captureStream(30),chunks=[];
- try{recorder=new MediaRecorder(stream,{mimeType:'video/webm;codecs=vp9'});}catch{recorder=new MediaRecorder(stream);}
- recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data);};
- recorder.onstop=()=>{const blob=new Blob(chunks,{type:'video/webm'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='flower-to-portrait.webm';a.click();setTimeout(()=>URL.revokeObjectURL(url),5000);};
- recorder.start();$('record').textContent='■ Hentikan rekaman';
-};
+$('play').onclick=()=>start(current);$('next').onclick=()=>start(current+1);
+['density','size','speed','glow'].forEach(id=>$(id).addEventListener('input',()=>{$(id+'Out').textContent=id==='speed'?$(id).value+'×':id==='glow'?$(id).value+'%':$(id).value;if(id==='density'&&images.length){$('uploadError').textContent='Kepadatan berubah. Unggah ulang foto untuk menerapkan pengaturan.';$('uploadError').hidden=false;}}));
+$('record').onclick=()=>{if(!canvas.captureStream||!window.MediaRecorder){alert('Gunakan Chrome terbaru untuk merekam.');return;}if(recording&&recording.state==='recording'){recording.stop();$('record').textContent='● Rekam';return;}webm=null;let stream=canvas.captureStream(60),chunks=[],mime=MediaRecorder.isTypeSupported('video/webm;codecs=vp9')?'video/webm;codecs=vp9':'video/webm';recording=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:12000000});recording.ondataavailable=e=>{if(e.data.size)chunks.push(e.data);};recording.onstop=()=>{webm=new Blob(chunks,{type:'video/webm'});$('mp4').disabled=false;$('status').textContent='REKAMAN SIAP DIKONVERSI';$('record').textContent='● Rekam';};recording.start();$('record').textContent='■ Hentikan rekaman';$('mp4').disabled=true;};
+async function exportMp4(){if(!webm)return;let btn=$('mp4');btn.disabled=true;btn.textContent='Mengonversi…';try{if(!ffmpeg){progress(2,'Memuat encoder MP4…','Unduhan FFmpeg WebAssembly pertama bisa besar.');let pkg=await import('https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.10/dist/esm/index.js'),util=await import('https://cdn.jsdelivr.net/npm/@ffmpeg/util@0.12.1/dist/esm/index.js');ffmpeg=new pkg.FFmpeg();ffmpeg.on('progress',({progress:p})=>progress(10+Math.max(0,Math.min(1,p))*80,'Mengonversi MP4…',Math.round(p*100)+'%'));let base='https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.6/dist/umd';await ffmpeg.load({coreURL:await util.toBlobURL(base+'/ffmpeg-core.js','text/javascript'),wasmURL:await util.toBlobURL(base+'/ffmpeg-core.wasm','application/wasm')});}await ffmpeg.writeFile('input.webm',new Uint8Array(await webm.arrayBuffer()));await ffmpeg.exec(['-i','input.webm','-vf','scale=1080:1920:force_original_aspect_ratio=decrease,pad=1080:1920:(ow-iw)/2:(oh-ih)/2:black,fps=60','-r','60','-c:v','libx264','-preset','ultrafast','-crf','20','-pix_fmt','yuv420p','-movflags','+faststart','output.mp4']);let data=await ffmpeg.readFile('output.mp4'),blob=new Blob([data.buffer],{type:'video/mp4'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='dust-flower-face-1080x1920-60fps.mp4';a.click();setTimeout(()=>URL.revokeObjectURL(url),15000);progress(100,'MP4 selesai','1080×1920 · 60 FPS · H.264');}catch(err){$('uploadError').textContent='Konversi MP4 gagal: '+(err.message||'memori/browser tidak mendukung')+'. Coba video lebih pendek.';$('uploadError').hidden=false;progress(0,'Konversi gagal','WebM hasil rekaman masih tersimpan sementara.');}finally{btn.disabled=!webm;btn.textContent='⬇ Unduh MP4 9:16 · 60 FPS';}}
+$('mp4').onclick=exportMp4;
 })();
