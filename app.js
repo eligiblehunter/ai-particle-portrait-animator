@@ -51,7 +51,40 @@ function start(){if(!images.length)return;playing=!playing;$('play').textContent
  if(playing){last=0;raf=requestAnimationFrame(draw);sequenceMode=true;clearInterval(sequenceTimer);sequenceTimer=setInterval(()=>{if(!playing)return;burst();setTimeout(()=>applyTarget(current+1),450)},Math.max(5000,8500/+ $('speed').value))}
  else{clearInterval(sequenceTimer);sequenceTimer=null;sequenceMode=false}}
 function renderThumbs(){thumbs.innerHTML='';images.forEach((im,i)=>{const el=document.createElement('img');el.className='thumb';el.src=im.src;el.alt='Foto '+(i+1);thumbs.append(el)});$('photoCount').textContent=images.length+' FOTO';empty.hidden=images.length>0;['play','next','record'].forEach(id=>$(id).disabled=!images.length);['flower','burst'].forEach(id=>$(id).disabled=false)}
-input.addEventListener('change',async e=>{const files=[...e.target.files].filter(f=>f.type.startsWith('image/')).slice(0,8);images=await Promise.all(files.map(file=>new Promise(resolve=>{const url=URL.createObjectURL(file),im=new Image();im.onload=()=>resolve({src:url,img:im});im.src=url})));renderThumbs();rebuild();if(!playing){last=0;raf=requestAnimationFrame(draw)}});
+const progressBox=$('uploadProgress'),progressBar=$('uploadBar'),progressPercent=$('uploadPercent'),progressStatus=$('uploadStatus'),progressDetail=$('uploadDetail'),uploadError=$('uploadError');
+function showProgress(percent,status,detail){progressBox.hidden=false;progressBar.style.width=Math.max(0,Math.min(100,percent))+'%';progressPercent.textContent=Math.round(percent)+'%';progressStatus.textContent=status;progressDetail.textContent=detail||'';}
+function readFileWithProgress(file,onProgress){return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onprogress=e=>{if(e.lengthComputable)onProgress(e.loaded,e.total)};reader.onload=()=>resolve(new Blob([reader.result],{type:file.type}));reader.onerror=()=>reject(new Error('Gagal membaca '+file.name));reader.onabort=()=>reject(new Error('Pembacaan foto dibatalkan.'));reader.readAsArrayBuffer(file);});}
+function decodeImage(blob,fileName){return new Promise((resolve,reject)=>{const url=URL.createObjectURL(blob),im=new Image();im.onload=()=>resolve({src:url,img:im});im.onerror=()=>{URL.revokeObjectURL(url);reject(new Error('Format foto tidak dapat dibuka: '+fileName));};im.src=url;});}
+input.addEventListener('change',async e=>{
+ const chosen=[...e.target.files];uploadError.hidden=true;
+ if(!chosen.length)return;
+ const files=chosen.filter(f=>f.type.startsWith('image/')).slice(0,8);
+ if(!files.length){uploadError.textContent='File tidak dikenali sebagai gambar. Pilih JPG, PNG, atau WebP.';uploadError.hidden=false;input.value='';return;}
+ const tooLarge=files.find(f=>f.size>20*1024*1024);
+ if(tooLarge){uploadError.textContent='Ukuran '+tooLarge.name+' lebih dari 20 MB. Kompres foto lalu coba lagi.';uploadError.hidden=false;input.value='';return;}
+ if(chosen.length>8){uploadError.textContent='Maksimal 8 foto. Hanya 8 foto pertama yang akan diproses.';uploadError.hidden=false;}
+ const total=files.reduce((n,f)=>n+f.size,0);let loaded=0;const fresh=[];
+ input.disabled=true;
+ try{
+  showProgress(0,'Membaca foto…','0 dari '+files.length+' foto');
+  for(let i=0;i<files.length;i++){
+   const file=files[i];
+   const blob=await readFileWithProgress(file,(part)=>{const pct=total?((loaded+part)/total)*88:0;showProgress(pct,'Mengunggah '+(i+1)+'/'+files.length+'…',file.name+' · '+Math.round((part/file.size)*100)+'%');});
+   loaded+=file.size;
+   showProgress(88+(i/files.length)*10,'Memproses foto…',(i+1)+' dari '+files.length+' foto dibaca');
+   const item=await decodeImage(blob,file.name);fresh.push(item);
+  }
+  showProgress(100,'Foto berhasil dimuat','Menyiapkan animasi partikel…');
+  const oldImages=images;images=fresh;renderThumbs();rebuild();
+  oldImages.forEach(x=>{if(x.src)URL.revokeObjectURL(x.src)});
+  if(!playing){last=0;raf=requestAnimationFrame(draw);}
+  setTimeout(()=>{progressBox.hidden=true;},1400);
+ }catch(err){
+  fresh.forEach(x=>{if(x.src)URL.revokeObjectURL(x.src)});
+  uploadError.textContent=(err&&err.message?err.message:'Terjadi kesalahan saat memuat foto.')+' Coba foto lain atau kurangi ukuran file.';
+  uploadError.hidden=false;showProgress(0,'Pengunggahan gagal','Silakan coba kembali.');
+ }finally{input.disabled=false;input.value='';}
+});
 $('play').onclick=start;$('next').onclick=()=>{burst();setTimeout(()=>applyTarget(current+1),350)};
 $('flower').onclick=()=>{const list=particles.map((p,i)=>flowerPoint(i,particles.length));setPoints(list,'FORMASI BUNGA');};
 $('burst').onclick=burst;
