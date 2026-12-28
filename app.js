@@ -81,7 +81,7 @@ input.addEventListener('change',async e=>{
   for(let i=0;i<files.length;i++){let f=files[i],blob=await new Promise((resolve,reject)=>{let r=new FileReader();r.onprogress=e=>{if(e.lengthComputable)progress((loaded+e.loaded)/total*10,'Membaca foto '+(i+1)+'/'+files.length,f.name);};r.onload=()=>resolve(new Blob([r.result],{type:f.type}));r.onerror=()=>reject(Error('Gagal membaca '+f.name));r.readAsArrayBuffer(f);});loaded+=f.size;fresh.push(await decode(blob,f.name));}
   images=fresh;targets=[];active=false;cancelAnimationFrame(raf);raf=0;phase='idle';renderThumbs();let models=await loadVision(),n=+$('density').value;
   for(let i=0;i<images.length;i++){progress(20+i/files.length*75,'Mendeteksi wajah & menghapus background…','Foto '+(i+1)+' dari '+files.length);let cutout=isolateFace(images[i].img,models.detector,models.segmenter);targets.push(sampleFace(cutout,n));progress(20+(i+1)/files.length*75,'Menyusun titik wajah…',(i+1)+' foto selesai');await new Promise(r=>requestAnimationFrame(r));}
-  $('status').textContent='SIAP · DEBU → BUNGA 3D → WAJAH';progress(100,'Foto siap','Tekan Mulai Transformasi.');
+  $('play').disabled=false;$('mp4').disabled=true;$('status').textContent='SIAP · DEBU → BUNGA 3D → WAJAH';progress(100,'Foto siap','Tekan Buat Video Otomatis.');
  }catch(err){targets=[];$('uploadError').textContent=(err.message||'Gagal memproses foto.')+' Gunakan foto wajah yang jelas.';$('uploadError').hidden=false;progress(0,'Pemrosesan gagal','Periksa koneksi internet dan foto.');}
  finally{input.disabled=false;input.value='';}
 });
