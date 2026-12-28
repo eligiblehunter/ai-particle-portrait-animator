@@ -2,10 +2,10 @@
 const canvas=document.querySelector('#stage'),ctx=canvas.getContext('2d',{alpha:false});
 const input=document.querySelector('#photos'),thumbs=document.querySelector('#thumbs'),empty=document.querySelector('#emptyState');
 const $=id=>document.getElementById(id);
-let images=[],targets=[],particles=[],current=0,playing=false,raf=0,last=0,recorder=null,sequenceTimer=null,sequenceMode=false,engineReady=false,renderEnabled=false;
+let images=[],targets=[],particles=[],current=0,playing=false,raf=0,last=0,recorder=null,engineReady=false,renderEnabled=false;
 const W=540,H=840,TAU=Math.PI*2;
 const rand=(a,b)=>a+Math.random()*(b-a);
-function resize(){const d=Math.min(devicePixelRatio||1,1.25);canvas.width=Math.round(canvas.clientWidth*d);canvas.height=Math.round(canvas.clientHeight*d);requestRender()}
+function resize(){const d=Math.min(devicePixelRatio||1,1.25);canvas.width=Math.round(canvas.clientWidth*d);canvas.height=Math.round(canvas.clientHeight*d);ctx.fillStyle='#080914';ctx.fillRect(0,0,canvas.width,canvas.height);requestRender()}
 new ResizeObserver(resize).observe(canvas);resize();
 document.addEventListener('visibilitychange',()=>{if(document.hidden){if(raf)cancelAnimationFrame(raf);raf=0;}else if(engineReady&&renderEnabled)requestRender();});
 function makeTarget(img,count){
@@ -27,14 +27,7 @@ function setPoints(list,label,instant=false){
 }
 function applyTarget(n,instant=false){if(!targets.length)return;current=(n+targets.length)%targets.length;setPoints(targets[current],'POTRET '+(current+1)+' / '+targets.length,instant)}
 function burst(){particles.forEach(p=>{const a=rand(0,TAU),v=rand(.008,.035);p.vx=Math.cos(a)*v;p.vy=Math.sin(a)*v;p.x=rand(.25,.75);p.y=rand(.2,.8)});$('status').textContent='PARTICLE BURST';requestRender();}
-function rebuild(){const count=+$('density').value;engineReady=true;targets=images.map(im=>makeTarget(im,count));particles=Array.from({length:count},(_,i)=>({x:rand(0,1),y:rand(0,1),tx:.5,ty:.5,c:'#fff',vx:0,vy:0,phase:rand(0,TAU)}));if(targets.length)applyTarget(0,true)}
-function drawButterflies(ts){
- for(let k=0;k<5;k++){const x=270+Math.sin(ts*.00035+k*2.1)*170,y=420+Math.cos(ts*.00042+k*1.7)*240;
-  ctx.save();ctx.translate(x,y);ctx.rotate(Math.sin(ts*.001+k)*.35);ctx.globalAlpha=.48;
-  const flap=Math.abs(Math.sin(ts*.012+k))*7+2;ctx.fillStyle=k%2?'#9beeff':'#f3b8e8';ctx.shadowBlur=15;ctx.shadowColor=ctx.fillStyle;
-  ctx.beginPath();ctx.ellipse(-flap/2,-3,flap,5,-.4,0,TAU);ctx.ellipse(flap/2,-3,flap,5,.4,0,TAU);ctx.fill();ctx.restore();
- }
-}
+async function rebuild(onProgress=()=>{}){const count=+$('density').value;engineReady=true;targets=[];for(let i=0;i<images.length;i++){await new Promise(resolve=>requestAnimationFrame(resolve));targets.push(makeTarget(images[i],count));onProgress(i+1,images.length)}particles=Array.from({length:count},()=>({x:rand(0,1),y:rand(0,1),tx:.5,ty:.5,c:'#fff',vx:0,vy:0,phase:rand(0,TAU)}));if(targets.length)applyTarget(0,true)}
 function requestRender(){if(!engineReady||!renderEnabled||document.hidden)return;if(!raf){last=0;raf=requestAnimationFrame(draw)}}
 function draw(ts){
  if(!engineReady||!renderEnabled||document.hidden){raf=0;return}
@@ -49,11 +42,9 @@ function draw(ts){
   const drift=playing?Math.sin(ts*.001+p.phase)*.0015:0,x=p.x*W+drift*W,y=p.y*H+Math.cos(ts*.001+p.phase)*drift*H;
   ctx.globalAlpha=.52+glow*.45;ctx.fillStyle=p.c;ctx.shadowBlur=0;ctx.beginPath();ctx.arc(x,y,sz,0,TAU);ctx.fill();
  }
- if(playing)drawButterflies(ts);ctx.restore();ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';if(playing||moving){raf=requestAnimationFrame(draw)}else{raf=0}
+ ctx.restore();ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';if(playing||moving){raf=requestAnimationFrame(draw)}else{raf=0}
 }
-function start(){if(!images.length)return;engineReady=true;renderEnabled=true;playing=!playing;$('play').textContent=playing?'Ⅱ Jeda animasi':'▶ Mulai animasi';
- if(playing){requestRender();sequenceMode=true;clearInterval(sequenceTimer);sequenceTimer=setInterval(()=>{if(!playing)return;applyTarget(current+1)},Math.max(5000,8500/+ $('speed').value))}
- else{clearInterval(sequenceTimer);sequenceTimer=null;sequenceMode=false}}
+function start(){if(!images.length)return;engineReady=true;renderEnabled=true;playing=!playing;$('play').textContent=playing?'Ⅱ Jeda animasi':'▶ Mulai animasi';if(playing)requestRender();}
 function renderThumbs(){thumbs.innerHTML='';images.forEach((im,i)=>{const el=document.createElement('img');el.className='thumb';el.src=im.src;el.alt='Foto '+(i+1);thumbs.append(el)});$('photoCount').textContent=images.length+' FOTO';empty.hidden=images.length>0;['play','next','record'].forEach(id=>$(id).disabled=!images.length);['flower','burst'].forEach(id=>$(id).disabled=false)}
 const progressBox=$('uploadProgress'),progressBar=$('uploadBar'),progressPercent=$('uploadPercent'),progressStatus=$('uploadStatus'),progressDetail=$('uploadDetail'),uploadError=$('uploadError');
 function showProgress(percent,status,detail){progressBox.hidden=false;progressBar.style.width=Math.max(0,Math.min(100,percent))+'%';progressPercent.textContent=Math.round(percent)+'%';progressStatus.textContent=status;progressDetail.textContent=detail||'';}
@@ -73,15 +64,16 @@ input.addEventListener('change',async e=>{
   showProgress(0,'Membaca foto…','0 dari '+files.length+' foto');
   for(let i=0;i<files.length;i++){
    const file=files[i];
-   const blob=await readFileWithProgress(file,(part)=>{const pct=total?((loaded+part)/total)*88:0;showProgress(pct,'Mengunggah '+(i+1)+'/'+files.length+'…',file.name+' · '+Math.round((part/file.size)*100)+'%');});
+   const blob=await readFileWithProgress(file,(part)=>{const pct=total?((loaded+part)/total)*65:0;showProgress(pct,'Membaca foto '+(i+1)+'/'+files.length+'…',file.name+' · '+Math.round((part/file.size)*100)+'%');});
    loaded+=file.size;
-   showProgress(88+(i/files.length)*10,'Memproses foto…',(i+1)+' dari '+files.length+' foto dibaca');
+   showProgress(65+((i+1)/files.length)*15,'Memproses foto…',(i+1)+' dari '+files.length+' foto dibaca');
    const item=await decodeImage(blob,file.name);fresh.push(item);
   }
-  showProgress(100,'Foto berhasil dimuat','Menyiapkan animasi partikel…');
-  const oldImages=images;images=fresh;renderEnabled=false;playing=false;clearInterval(sequenceTimer);sequenceTimer=null;$('play').textContent='▶ Mulai animasi';renderThumbs();rebuild();
+  showProgress(80,'Foto terbaca','Membuat target partikel…');
+  const oldImages=images;images=fresh;renderEnabled=false;playing=false;if(raf)cancelAnimationFrame(raf);raf=0;$('play').textContent='▶ Mulai animasi';renderThumbs();
+  await rebuild((done,count)=>showProgress(80+(done/count)*19,'Menyiapkan partikel…',done+' dari '+count+' foto disiapkan'));
   oldImages.forEach(x=>{if(x.src)URL.revokeObjectURL(x.src)});
-  progressBox.hidden=false;
+  showProgress(100,'Foto berhasil dimuat','Siap. Tekan tombol untuk menjalankan animasi.');
  }catch(err){
   fresh.forEach(x=>{if(x.src)URL.revokeObjectURL(x.src)});
   uploadError.textContent=(err&&err.message?err.message:'Terjadi kesalahan saat memuat foto.')+' Coba foto lain atau kurangi ukuran file.';
@@ -91,7 +83,7 @@ input.addEventListener('change',async e=>{
 $('play').onclick=start;$('next').onclick=()=>{renderEnabled=true;applyTarget(current+1);requestRender()};
 $('flower').onclick=()=>{if(!particles.length)return;renderEnabled=true;const list=particles.map((p,i)=>flowerPoint(i,particles.length));setPoints(list,'FORMASI BUNGA');requestRender();};
 $('burst').onclick=()=>{if(!particles.length)return;renderEnabled=true;burst();};
-['density','size','speed','glow'].forEach(id=>$(id).addEventListener('input',()=>{$(id+'Out').textContent=id==='speed'?$('speed').value+'×':id==='glow'?$('glow').value+'%':$(''+id).value+(id==='size'?'':'');if(id==='density'&&images.length)rebuild()}));
+['density','size','speed','glow'].forEach(id=>$(id).addEventListener('input',()=>{$(id+'Out').textContent=id==='speed'?$('speed').value+'×':id==='glow'?$('glow').value+'%':$(''+id).value+(id==='size'?'':'');if(id==='density'&&images.length){renderEnabled=false;playing=false;if(raf)cancelAnimationFrame(raf);raf=0;rebuild()}}));
 $('record').onclick=()=>{if(!canvas.captureStream||!window.MediaRecorder){alert('Browser ini belum mendukung rekaman Canvas. Coba Chrome terbaru.');return}
  if(recorder&&recorder.state==='recording'){recorder.stop();$('record').textContent='● Rekam WebM';return}
  const stream=canvas.captureStream(30),chunks=[];try{recorder=new MediaRecorder(stream,{mimeType:'video/webm;codecs=vp9'})}catch{recorder=new MediaRecorder(stream)}
