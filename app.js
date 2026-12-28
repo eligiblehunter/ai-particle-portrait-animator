@@ -2,11 +2,12 @@
 const canvas=document.querySelector('#stage'),ctx=canvas.getContext('2d',{alpha:false});
 const input=document.querySelector('#photos'),thumbs=document.querySelector('#thumbs'),empty=document.querySelector('#emptyState');
 const $=id=>document.getElementById(id);
-let images=[],targets=[],particles=[],current=0,playing=false,raf=0,last=0,recorder=null,sequenceTimer=null,sequenceMode=false;
+let images=[],targets=[],particles=[],current=0,playing=false,raf=0,last=0,recorder=null,sequenceTimer=null,sequenceMode=false,engineReady=false;
 const W=540,H=840,TAU=Math.PI*2;
 const rand=(a,b)=>a+Math.random()*(b-a);
 function resize(){const d=Math.min(devicePixelRatio||1,1.25);canvas.width=Math.round(canvas.clientWidth*d);canvas.height=Math.round(canvas.clientHeight*d);requestRender()}
 new ResizeObserver(resize).observe(canvas);resize();
+document.addEventListener('visibilitychange',()=>{if(document.hidden){if(raf)cancelAnimationFrame(raf);raf=0;}else if(engineReady)requestRender();});
 function makeTarget(img,count){
  const off=document.createElement('canvas'),o=off.getContext('2d');off.width=240;off.height=360;
  const scale=Math.min(210/img.width,330/img.height),w=img.width*scale,h=img.height*scale;
@@ -26,7 +27,7 @@ function setPoints(list,label,instant=false){
 }
 function applyTarget(n,instant=false){if(!targets.length)return;current=(n+targets.length)%targets.length;setPoints(targets[current],'POTRET '+(current+1)+' / '+targets.length,instant)}
 function burst(){particles.forEach(p=>{const a=rand(0,TAU),v=rand(.008,.035);p.vx=Math.cos(a)*v;p.vy=Math.sin(a)*v;p.x=rand(.25,.75);p.y=rand(.2,.8)});$('status').textContent='PARTICLE BURST';requestRender();}
-function rebuild(){const count=+$('density').value;targets=images.map(im=>makeTarget(im,count));particles=Array.from({length:count},(_,i)=>({x:rand(0,1),y:rand(0,1),tx:.5,ty:.5,c:'#fff',vx:0,vy:0,phase:rand(0,TAU)}));if(targets.length)applyTarget(0,true);requestRender()}
+function rebuild(){const count=+$('density').value;engineReady=true;targets=images.map(im=>makeTarget(im,count));particles=Array.from({length:count},(_,i)=>({x:rand(0,1),y:rand(0,1),tx:.5,ty:.5,c:'#fff',vx:0,vy:0,phase:rand(0,TAU)}));if(targets.length)applyTarget(0,true);requestRender()}
 function drawButterflies(ts){
  for(let k=0;k<5;k++){const x=270+Math.sin(ts*.00035+k*2.1)*170,y=420+Math.cos(ts*.00042+k*1.7)*240;
   ctx.save();ctx.translate(x,y);ctx.rotate(Math.sin(ts*.001+k)*.35);ctx.globalAlpha=.48;
@@ -34,8 +35,9 @@ function drawButterflies(ts){
   ctx.beginPath();ctx.ellipse(-flap/2,-3,flap,5,-.4,0,TAU);ctx.ellipse(flap/2,-3,flap,5,.4,0,TAU);ctx.fill();ctx.restore();
  }
 }
-function requestRender(){if(!raf){last=0;raf=requestAnimationFrame(draw)}}
+function requestRender(){if(!engineReady||document.hidden)return;if(!raf){last=0;raf=requestAnimationFrame(draw)}}
 function draw(ts){
+ if(!engineReady||document.hidden){raf=0;return}
  let moving=false;
  const w=canvas.width,h=canvas.height,scale=Math.min(w/W,h/H),ox=(w-W*scale)/2,oy=(h-H*scale)/2;
  ctx.fillStyle='rgba(5,6,16,.22)';ctx.fillRect(0,0,w,h);ctx.save();ctx.translate(ox,oy);ctx.scale(scale,scale);
@@ -49,7 +51,7 @@ function draw(ts){
  }
  if(playing)drawButterflies(ts);ctx.restore();ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';if(playing||moving){raf=requestAnimationFrame(draw)}else{raf=0}
 }
-function start(){if(!images.length)return;playing=!playing;$('play').textContent=playing?'Ⅱ Jeda animasi':'▶ Mulai animasi';
+function start(){if(!images.length)return;engineReady=true;playing=!playing;$('play').textContent=playing?'Ⅱ Jeda animasi':'▶ Mulai animasi';
  if(playing){requestRender();sequenceMode=true;clearInterval(sequenceTimer);sequenceTimer=setInterval(()=>{if(!playing)return;applyTarget(current+1)},Math.max(5000,8500/+ $('speed').value))}
  else{clearInterval(sequenceTimer);sequenceTimer=null;sequenceMode=false}}
 function renderThumbs(){thumbs.innerHTML='';images.forEach((im,i)=>{const el=document.createElement('img');el.className='thumb';el.src=im.src;el.alt='Foto '+(i+1);thumbs.append(el)});$('photoCount').textContent=images.length+' FOTO';empty.hidden=images.length>0;['play','next','record'].forEach(id=>$(id).disabled=!images.length);['flower','burst'].forEach(id=>$(id).disabled=false)}
@@ -96,5 +98,5 @@ $('record').onclick=()=>{if(!canvas.captureStream||!window.MediaRecorder){alert(
  const stream=canvas.captureStream(30),chunks=[];try{recorder=new MediaRecorder(stream,{mimeType:'video/webm;codecs=vp9'})}catch{recorder=new MediaRecorder(stream)}
  recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};recorder.onstop=()=>{const blob=new Blob(chunks,{type:'video/webm'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='particle-portrait.webm';a.click();setTimeout(()=>URL.revokeObjectURL(url),5000)};
  recorder.start();$('record').textContent='■ Hentikan rekaman';};
-if(!particles.length)particles=Array.from({length:+$('density').value},()=>({x:.5,y:.39,tx:.5,ty:.39,c:'#b8eaff',vx:0,vy:0,phase:rand(0,TAU)}));ctx.fillStyle='#070811';ctx.fillRect(0,0,canvas.width,canvas.height);
+ctx.fillStyle='#070811';ctx.fillRect(0,0,canvas.width,canvas.height);
 })();
