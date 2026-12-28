@@ -27,7 +27,7 @@ function setPoints(list,label,instant=false){
 }
 function applyTarget(n,instant=false){if(!targets.length)return;current=(n+targets.length)%targets.length;setPoints(targets[current],'POTRET '+(current+1)+' / '+targets.length,instant)}
 function burst(){particles.forEach(p=>{const a=rand(0,TAU),v=rand(.008,.035);p.vx=Math.cos(a)*v;p.vy=Math.sin(a)*v;p.x=rand(.25,.75);p.y=rand(.2,.8)});$('status').textContent='PARTICLE BURST';requestRender();}
-function rebuild(){const count=+$('density').value;engineReady=true;targets=images.map(im=>makeTarget(im,count));particles=Array.from({length:count},(_,i)=>({x:rand(0,1),y:rand(0,1),tx:.5,ty:.5,c:'#fff',vx:0,vy:0,phase:rand(0,TAU)}));if(targets.length)applyTarget(0,true);requestRender()}
+function rebuild(){const count=+$('density').value;engineReady=true;targets=images.map(im=>makeTarget(im,count));particles=Array.from({length:count},(_,i)=>({x:rand(0,1),y:rand(0,1),tx:.5,ty:.5,c:'#fff',vx:0,vy:0,phase:rand(0,TAU)}));if(targets.length)applyTarget(0,true)}
 function drawButterflies(ts){
  for(let k=0;k<5;k++){const x=270+Math.sin(ts*.00035+k*2.1)*170,y=420+Math.cos(ts*.00042+k*1.7)*240;
   ctx.save();ctx.translate(x,y);ctx.rotate(Math.sin(ts*.001+k)*.35);ctx.globalAlpha=.48;
@@ -81,15 +81,14 @@ input.addEventListener('change',async e=>{
   showProgress(100,'Foto berhasil dimuat','Menyiapkan animasi partikel…');
   const oldImages=images;images=fresh;renderThumbs();rebuild();
   oldImages.forEach(x=>{if(x.src)URL.revokeObjectURL(x.src)});
-  if(!playing)requestRender();
-  setTimeout(()=>{progressBox.hidden=true;},1400);
+  progressBox.hidden=false;
  }catch(err){
   fresh.forEach(x=>{if(x.src)URL.revokeObjectURL(x.src)});
   uploadError.textContent=(err&&err.message?err.message:'Terjadi kesalahan saat memuat foto.')+' Coba foto lain atau kurangi ukuran file.';
   uploadError.hidden=false;showProgress(0,'Pengunggahan gagal','Silakan coba kembali.');
  }finally{input.disabled=false;input.value='';}
 });
-$('play').onclick=start;$('next').onclick=()=>applyTarget(current+1);
+$('play').onclick=start;$('next').onclick=()=>{applyTarget(current+1);requestRender()};
 $('flower').onclick=()=>{const list=particles.map((p,i)=>flowerPoint(i,particles.length));setPoints(list,'FORMASI BUNGA');requestRender();};
 $('burst').onclick=burst;
 ['density','size','speed','glow'].forEach(id=>$(id).addEventListener('input',()=>{$(id+'Out').textContent=id==='speed'?$('speed').value+'×':id==='glow'?$('glow').value+'%':$(''+id).value+(id==='size'?'':'');if(id==='density'&&images.length)rebuild()}));
@@ -98,5 +97,5 @@ $('record').onclick=()=>{if(!canvas.captureStream||!window.MediaRecorder){alert(
  const stream=canvas.captureStream(30),chunks=[];try{recorder=new MediaRecorder(stream,{mimeType:'video/webm;codecs=vp9'})}catch{recorder=new MediaRecorder(stream)}
  recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};recorder.onstop=()=>{const blob=new Blob(chunks,{type:'video/webm'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='particle-portrait.webm';a.click();setTimeout(()=>URL.revokeObjectURL(url),5000)};
  recorder.start();$('record').textContent='■ Hentikan rekaman';};
-ctx.fillStyle='#070811';ctx.fillRect(0,0,canvas.width,canvas.height);
+// Canvas dibiarkan kosong sampai pengguna menekan tombol aksi.
 })();
